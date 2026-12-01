@@ -1,0 +1,37 @@
+# Dependencias
+**/node_modules
+**/vendor
+
+# Builds
+frontend/dist
+frontend/dist-ssr
+frontend/*.tsbuildinfo
+
+# Entorno
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.backup
+backend/.env.production
+
+# Laravel
+backend/storage/*.key
+backend/storage/logs/*.log
+backend/storage/framework/cache/data/*
+backend/storage/framework/sessions/*
+backend/storage/framework/views/*
+backend/bootstrap/cache/*.php
+backend/.phpunit.cache
+backend/.phpunit.result.cache
+backend/public/storage
+backend/storage/app/public/uploads
+backend/*.sqlite
+# Base SQLite local creada sin extensión
+backend/casanueve
+
+# Editor / sistema
+.DS_Store
+.idea
+.vscode
+*.log

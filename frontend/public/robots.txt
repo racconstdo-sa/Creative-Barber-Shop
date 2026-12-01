@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /panel
+Disallow: /cuenta
+Disallow: /resena/
+Disallow: /turno/
+
+# Respaldo para desarrollo. En producción Laravel genera este archivo con el dominio real.
+Sitemap: https://creativebarbershop.test/sitemap.xml

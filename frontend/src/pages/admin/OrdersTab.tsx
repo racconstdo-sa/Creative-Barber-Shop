@@ -1,0 +1,183 @@
+// Admin · OrdersTab. Separado de pages/Admin.tsx; los componentes compartidos están en ./ui.
+import { useCallback, useEffect, useState } from 'react'
+import { ArrowPathIcon } from '@heroicons/react/24/outline'
+import { useToast } from '../../context/ToastContext'
+import { api, ApiError } from '../../lib/api'
+import { cashMethodLabels, formatDateTime, formatMoney, paymentLabels, statusLabel } from '../../lib/format'
+import type { AdminOrder, CashMethod } from '../../types'
+import { EmptyState, LoadingRows, SectionHeader } from './ui'
+
+export const orderStatuses = ['pending', 'ready', 'delivered', 'cancelled'] as const
+
+export function OrdersTab() {
+  const { toast } = useToast()
+  const [items, setItems] = useState<AdminOrder[]>([])
+  const [summary, setSummary] = useState<Record<string, number>>({})
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const result = await api.admin.orders()
+      setItems(result.data)
+      setSummary(result.summary)
+    } catch (cause) {
+      toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos cargar los pedidos.', 'error')
+    } finally {
+      setLoading(false)
+    }
+  }, [toast])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const [deliverMethod, setDeliverMethod] = useState<Record<number, CashMethod>>({})
+
+  const updateStatus = async (order: AdminOrder, status: string) => {
+    setBusy(order.code)
+    try {
+      const result = await api.admin.updateOrderStatus(order.id, status, status === 'delivered' ? (deliverMethod[order.id] ?? 'cash') : undefined)
+      toast(result.message)
+      await load()
+    } catch (cause) {
+      toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos actualizar el pedido.', 'error')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <SectionHeader
+        title="Pedidos"
+        description="Los pedidos de la tienda para retiro en el studio. Marcá cuando estén listos y cuando se entreguen."
+        action={
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void api.admin.exportOrders().catch((e) => toast(e instanceof ApiError ? e.firstError() : 'No pudimos exportar.', 'error'))}
+              className="btn-outline-light"
+            >
+              Exportar CSV
+            </button>
+            <button type="button" onClick={() => void load()} className="btn-outline-light">
+              <ArrowPathIcon className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Actualizar
+            </button>
+          </div>
+        }
+      />
+
+      <div className="grid gap-3 sm:grid-cols-4">
+        {orderStatuses.map((status) => (
+          <div key={status} className="border border-bone/15 p-4">
+            <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-bone/40">
+              {statusLabel[status] ?? status}
+            </p>
+            <p className="mt-2 font-display text-2xl font-extrabold">{summary[status] ?? 0}</p>
+          </div>
+        ))}
+      </div>
+
+      {loading ? (
+        <LoadingRows />
+      ) : items.length === 0 ? (
+        <EmptyState text="Todavía no hay pedidos." />
+      ) : (
+        <div className="space-y-3">
+          {items.map((order) => (
+            <div key={order.code} className="border border-bone/12 bg-white/[0.02] p-4 sm:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-bone/35">{order.code}</p>
+                  <p className="mt-1 font-display text-lg font-semibold">{order.customer_name}</p>
+                  <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-bone/35">
+                    {order.customer_phone} · {formatMoney(order.total_cents)}{order.discount_cents ? ` (desc. ${formatMoney(order.discount_cents)}${order.coupon_code ? ` ${order.coupon_code}` : ""})` : ""}
+                  </p>
+                  <p className="mt-1 text-[11px] text-bone/35">
+                    {order.created_at ? formatDateTime(order.created_at) : ''}
+                  </p>
+                </div>
+                <span className="border border-bone/20 px-2 py-1 font-mono text-[9px] uppercase tracking-[0.12em] text-bone/60">
+                  {statusLabel[order.status] ?? order.status}
+                </span>
+              </div>
+
+              <div className="mt-3 divide-y divide-bone/10 border-y border-bone/10 text-sm">
+                {order.items.map((item) => (
+                  <div key={`${order.code}-${item.name}`} className="flex justify-between py-2">
+                    <span>
+                      {item.quantity} × {item.name}
+                    </span>
+                    <span className="font-mono text-[11px]">{formatMoney(item.line_total_cents)}</span>
+                  </div>
+                ))}
+              </div>
+
+              {order.notes && <p className="mt-3 text-xs text-bone/45">Nota: {order.notes}</p>}
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                {order.status === 'pending' && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={busy === order.code}
+                      onClick={() => void updateStatus(order, 'ready')}
+                      className="btn-brass text-[9px] disabled:opacity-40"
+                    >
+                      Marcar listo
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy === order.code}
+                      onClick={() => void updateStatus(order, 'cancelled')}
+                      className="btn-outline-light text-[9px] disabled:opacity-40"
+                    >
+                      Cancelar pedido
+                    </button>
+                  </>
+                )}
+                {order.status === 'ready' && (
+                  <>
+                    <select
+                      value={deliverMethod[order.id] ?? 'cash'}
+                      onChange={(e) => setDeliverMethod((m) => ({ ...m, [order.id]: e.target.value as CashMethod }))}
+                      className="field-light max-w-[150px] py-1.5 text-xs"
+                      aria-label="Medio de pago"
+                    >
+                      {Object.entries(cashMethodLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={busy === order.code}
+                      onClick={() => void updateStatus(order, 'delivered')}
+                      className="btn-brass text-[9px] disabled:opacity-40"
+                    >
+                      Entregado y cobrado
+                    </button>
+                  </>
+                )}
+                {order.status === 'delivered' && order.payment_method && (
+                  <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-bone/45">
+                    Pagado · {paymentLabels[order.payment_method]}
+                  </span>
+                )}
+                {(order.status === 'delivered' || order.status === 'cancelled') && (
+                  <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-bone/30">
+                    Sin acciones pendientes
+                  </span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Dashboard                                                           */
+/* ------------------------------------------------------------------ */

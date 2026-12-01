@@ -1,0 +1,15 @@
+.env
+vendor
+node_modules
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+bootstrap/cache/*.php
+.phpunit.cache
+.git
+# Datos locales: nunca dentro de la imagen (fotos subidas, copias, bases de prueba).
+storage/app/*
+casanueve
+.phpunit.result.cache
+tests

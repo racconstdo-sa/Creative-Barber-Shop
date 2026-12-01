@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <!-- Respaldo para desarrollo. En producción Laravel lo genera con el dominio real (APP_URL). -->
+  <url><loc>https://creativebarbershop.test/</loc></url>
+  <url><loc>https://creativebarbershop.test/servicios</loc></url>
+  <url><loc>https://creativebarbershop.test/galeria</loc></url>
+  <url><loc>https://creativebarbershop.test/equipo</loc></url>
+  <url><loc>https://creativebarbershop.test/reservar</loc></url>
+  <url><loc>https://creativebarbershop.test/tienda</loc></url>
+  <url><loc>https://creativebarbershop.test/contacto</loc></url>
+  <url><loc>https://creativebarbershop.test/aviso-legal</loc></url>
+  <url><loc>https://creativebarbershop.test/privacidad</loc></url>
+  <url><loc>https://creativebarbershop.test/terminos-puntos</loc></url>
+</urlset>
