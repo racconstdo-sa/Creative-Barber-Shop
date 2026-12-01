@@ -1,9 +1,15 @@
-name: CI
+name: CI / Deploy
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
   pull_request:
+  workflow_dispatch: # permite lanzar un deploy a mano desde la pestaña Actions
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # En PRs se cancela la corrida vieja; en main no, para no cortar un deploy a la mitad.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
@@ -13,7 +19,7 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: shivammathur/setup-php@v2
         with:
@@ -22,7 +28,7 @@ jobs:
           coverage: none
 
       - name: Cache Composer
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.composer/cache
           key: composer-${{ hashFiles('backend/composer.lock') }}
@@ -39,9 +45,9 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -51,4 +57,57 @@ jobs:
       - run: npm test
       - run: npm run build
         env:
-          VITE_API_URL: https://api.example.test/api
+          VITE_API_URL: /api
+
+  # Despliegue al VPS: solo en push a main (o lanzado a mano) y solo si los tests pasaron.
+  # Configuración: ver "Despliegue automático (GitHub Actions → VPS)" en el README.
+  deploy:
+    name: Deploy al VPS
+    needs: [backend, frontend]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    environment: production
+    # Nunca dos deploys a la vez; uno nuevo espera a que termine el anterior.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+      VPS_PATH: ${{ vars.VPS_PATH || '/opt/creative-barber-shop' }}
+    steps:
+      - name: Verificar configuración
+        id: check
+        run: |
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_USER" ]; then
+            echo "::warning::Faltan los secrets VPS_HOST / VPS_USER / VPS_SSH_KEY: se omite el deploy."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Preparar SSH
+        if: steps.check.outputs.skip != 'true'
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if [ -n "$VPS_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::Sin VPS_KNOWN_HOSTS: se acepta la huella del servidor con ssh-keyscan."
+            ssh-keyscan -p "$VPS_PORT" -H "$VPS_HOST" > ~/.ssh/known_hosts 2>/dev/null
+          fi
+
+      - name: Desplegar
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "$VPS_PORT" -o BatchMode=yes -o ServerAliveInterval=30 \
+            "$VPS_USER@$VPS_HOST" \
+            "set -e; cd '$VPS_PATH'; git fetch --prune origin main; git reset --hard '$GITHUB_SHA'; bash deploy/deploy.sh"
+
+      - name: Limpiar clave
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

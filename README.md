@@ -56,7 +56,7 @@ Para probar con barberos, servicios, productos y cuentas de ejemplo, sembrá con
 docker compose exec -e SEED_DEMO=true api php artisan db:seed --force
 ```
 
-Las cuentas de demo y sus contraseñas están en [`usuarios.md`](usuarios.md). **Nunca** uses
+Las cuentas de demo y su contraseña están en `backend/database/seeders/UserSeeder.php`. **Nunca** uses
 `SEED_DEMO=true` en producción: esas contraseñas son públicas.
 
 Para probar el flujo completo (con datos de demo):
@@ -228,7 +228,54 @@ docker compose -f docker-compose.prod.yml --profile https up -d --build
   seguridad fuera del servidor (ver *Copias de seguridad*).
 - Cabeceras de seguridad, gzip, caché de assets y bloqueo de archivos ocultos están en
   `frontend/nginx.prod.conf`; HSTS lo agrega Caddy.
-- Para actualizar: `git pull` y el mismo `up -d --build` (las migraciones corren solas).
+- Para actualizar a mano: `git pull && bash deploy/deploy.sh` (las migraciones corren solas).
+
+### Despliegue automático (GitHub Actions → VPS)
+
+Cada push a `main` corre los tests y, si pasan, entra por SSH al VPS, deja el código en ese commit
+exacto y ejecuta `deploy/deploy.sh`. Ese script reconstruye las imágenes, levanta los servicios,
+espera a que `/up` responda y, si no responde, muestra los logs y marca el deploy como fallido.
+Los datos (`db_data`, `storage`) y el `.env` del servidor no se tocan.
+
+**1. Preparar el VPS (una sola vez)**, con Docker y el plugin compose instalados:
+
+```bash
+sudo mkdir -p /opt/creative-barber-shop && sudo chown $USER /opt/creative-barber-shop
+git clone https://github.com/racconstdo-sa/Creative-Barber-Shop.git /opt/creative-barber-shop
+cd /opt/creative-barber-shop
+cp .env.production.example .env && nano .env      # dominio, contraseñas, APP_KEY, ADMIN_*
+bash deploy/deploy.sh                              # primer arranque
+```
+
+El usuario que usa el deploy tiene que poder correr `docker` sin `sudo`
+(`sudo usermod -aG docker $USER` y volver a entrar). Si el repo es privado, cloná por SSH con una
+*deploy key* de solo lectura (repo → Settings → Deploy keys).
+
+**2. Clave SSH para GitHub Actions** (en tu máquina, no en el VPS):
+
+```bash
+ssh-keygen -t ed25519 -C "github-actions-deploy" -f ./deploy_key -N ""
+ssh-copy-id -i ./deploy_key.pub usuario@IP_DEL_VPS
+ssh-keyscan -H IP_DEL_VPS          # salida → secret VPS_KNOWN_HOSTS
+```
+
+**3. Secrets en GitHub** (repo → Settings → Secrets and variables → Actions):
+
+| Nombre | Tipo | Valor |
+| --- | --- | --- |
+| `VPS_HOST` | secret | IP o dominio del VPS |
+| `VPS_USER` | secret | usuario SSH |
+| `VPS_SSH_KEY` | secret | contenido completo de `deploy_key` (la privada) |
+| `VPS_KNOWN_HOSTS` | secret | salida de `ssh-keyscan` (recomendado) |
+| `VPS_PORT` | secret | opcional, por defecto `22` |
+| `VPS_PATH` | variable | opcional, por defecto `/opt/creative-barber-shop` |
+
+Después borrá `deploy_key` y `deploy_key.pub` de tu máquina. Mientras falten los secrets, el job
+de deploy se omite con un aviso y el CI sigue en verde. También se puede lanzar un deploy a mano
+desde **Actions → CI / Deploy → Run workflow**.
+
+> El build corre en el VPS: con menos de 2 GB de RAM agregá swap
+> (`sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile`).
 
 ## Desarrollo sin Docker
 
@@ -277,7 +324,8 @@ cierran las sesiones abiertas. Con `MAIL_MAILER=log` el correo queda en `backend
 ## CI
 
 `.github/workflows/ci.yml` corre los tests del backend (PHPUnit sobre SQLite en memoria) y el
-typecheck + build del frontend en cada push a `main`/`master` y en cada pull request.
+typecheck + build del frontend en cada push a `main` y en cada pull request. Si pasan y el push
+es a `main`, despliega al VPS (ver *Despliegue automático*).
 
 ## Verificación de correo
 
