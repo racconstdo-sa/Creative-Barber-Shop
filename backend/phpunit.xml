@@ -21,6 +21,8 @@
         <env name="SEED_DEMO" value="true" force="true"/>
         <env name="SESSION_DRIVER" value="array" force="true"/>
         <env name="TELESCOPE_ENABLED" value="false" force="true"/>
+        <env name="WHATSAPP_SERVICE_URL" value="" force="true"/>
+        <env name="WHATSAPP_TOKEN" value="" force="true"/>
         <!-- $_SERVER también: Laravel lo lee primero y ahí quedan las variables del contenedor Docker. -->
         <server name="APP_ENV" value="testing" force="true"/>
         <server name="APP_KEY" value="base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=" force="true"/>
@@ -36,6 +38,8 @@
         <server name="QUEUE_CONNECTION" value="sync" force="true"/>
         <server name="SESSION_DRIVER" value="array" force="true"/>
         <server name="TELESCOPE_ENABLED" value="false" force="true"/>
+        <server name="WHATSAPP_SERVICE_URL" value="" force="true"/>
+        <server name="WHATSAPP_TOKEN" value="" force="true"/>
     </php>
     <source>
         <include>

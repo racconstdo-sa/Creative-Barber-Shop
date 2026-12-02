@@ -4,7 +4,7 @@ import { ArrowRightIcon } from '@heroicons/react/24/outline'
 import { api } from '../lib/api'
 import { formatMoney, durationLabel } from '../lib/format'
 import { useAsync } from '../lib/useAsync'
-import { defaultHomeButtons, fillTokens } from '../data/site'
+import { defaultHomeButtons, fillTokens, waLink } from '../data/site'
 import { Marquee } from '../components/Marquee'
 import { Reveal } from '../components/Reveal'
 import { SectionHeading } from '../components/SectionHeading'
@@ -410,7 +410,7 @@ export function Home() {
               )}
               {site.whatsapp && (
                 <a
-                  href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent(`Hola ${site.name}, quiero agendar una cita.`)}`}
+                  href={waLink(site.whatsapp, `Hola ${site.name}, quiero agendar una cita.`)}
                   target="_blank"
                   rel="noreferrer"
                   className="btn-solid text-[9px]"

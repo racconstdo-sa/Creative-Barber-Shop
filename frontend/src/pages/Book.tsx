@@ -12,7 +12,7 @@ import { AuthForm } from '../components/AuthForm'
 import { AddToCalendar } from '../components/AddToCalendar'
 import type { Appointment, Barber, Service, SlotDay } from '../types'
 import { useSettings } from '../context/SettingsContext'
-import { fillTokens } from '../data/site'
+import { fillTokens, waLink } from '../data/site'
 
 const steps = ['Servicio', 'Barbero', 'Fecha y hora', 'Tus datos']
 
@@ -259,7 +259,7 @@ export function Book() {
                     {site.whatsapp && (
                       <>
                         {' '}
-                        <a href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noreferrer" className="underline">
+                        <a href={waLink(site.whatsapp)} target="_blank" rel="noreferrer" className="underline">
                           Escribinos por WhatsApp
                         </a>{' '}
                         y te agendamos.
@@ -703,14 +703,16 @@ function Success({ result }: { result: BookingResult }) {
             </div>
 
             <div className="mt-6 flex flex-wrap gap-2">
-              <a
-                href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent(waMessage)}`}
-                target="_blank"
-                rel="noreferrer"
-                className="btn-solid"
-              >
-                Avisar por WhatsApp
-              </a>
+              {site.whatsapp && (
+                <a
+                  href={waLink(site.whatsapp, waMessage)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn-solid"
+                >
+                  Avisar por WhatsApp
+                </a>
+              )}
               <Link to="/cuenta" className="btn-outline">
                 Ver mi QR
               </Link>

@@ -1,0 +1,15 @@
+{
+  "name": "cbs-whatsapp",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Avisos por WhatsApp de Creative Barber Shop (whatsapp-web.js). Solo lo usa el backend desde la red interna.",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "4.21.2",
+    "qrcode": "1.5.4",
+    "whatsapp-web.js": "1.34.8"
+  }
+}

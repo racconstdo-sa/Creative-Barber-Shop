@@ -4,22 +4,11 @@ return [
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID'),
     ],
-    // WhatsApp (ver App\Services\WhatsAppService y README › WhatsApp).
+    // WhatsApp por el servicio interno whatsapp-web.js (carpeta whatsapp/, README › WhatsApp).
     'whatsapp' => [
-        'provider' => env('WHATSAPP_PROVIDER'), // meta | twilio | webhook
+        'service_url' => env('WHATSAPP_SERVICE_URL'), // en Docker: http://whatsapp:3000
+        'token' => env('WHATSAPP_TOKEN'), // el mismo que usa el servicio
         'default_country' => env('WHATSAPP_DEFAULT_COUNTRY', '502'),
-        // meta (WhatsApp Cloud API)
-        'token' => env('WHATSAPP_TOKEN'),
-        'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
-        'template' => env('WHATSAPP_TEMPLATE'),
-        'template_lang' => env('WHATSAPP_TEMPLATE_LANG', 'es'),
-        'graph_version' => env('WHATSAPP_GRAPH_VERSION', 'v21.0'),
-        // twilio
-        'twilio_sid' => env('TWILIO_SID'),
-        'twilio_token' => env('TWILIO_TOKEN'),
-        'twilio_from' => env('TWILIO_WHATSAPP_FROM'),
-        // webhook propio
-        'webhook_url' => env('WHATSAPP_WEBHOOK_URL'),
     ],
     // Pagos en línea (seña al reservar). Claves en app.recurrente.com → Desarrolladores y API.
     'recurrente' => [

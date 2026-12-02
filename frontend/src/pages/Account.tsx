@@ -22,6 +22,7 @@ import { InstallAppCard } from '../components/InstallAppCard'
 import { PageHero } from '../components/PageHero'
 import { Reveal } from '../components/Reveal'
 import type { AccountData, Appointment, Barber, Order, Service, SlotDay } from '../types'
+import { waLink } from '../data/site'
 
 type Tab = 'turnos' | 'puntos' | 'qr' | 'canjes' | 'pedidos'
 const TABS: Tab[] = ['turnos', 'puntos', 'qr', 'canjes', 'pedidos']
@@ -835,15 +836,17 @@ function Dashboard({ onLogout }: { onLogout: () => Promise<void> }) {
 
           <div className="mt-14 flex flex-wrap items-center justify-between gap-3 border-t border-ink/15 pt-5">
             <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink/40">Cuenta: {user?.email}</p>
-            <a
-              href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent(`Hola ${site.name}, tengo una duda sobre mis puntos.`)}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ink/50 hover:text-ink"
-            >
-              Ayuda con mis puntos
-              <ArrowTopRightOnSquareIcon className="h-3 w-3" />
-            </a>
+            {site.whatsapp && (
+              <a
+                href={waLink(site.whatsapp, `Hola ${site.name}, tengo una duda sobre mis puntos.`)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ink/50 hover:text-ink"
+              >
+                Ayuda con mis puntos
+                <ArrowTopRightOnSquareIcon className="h-3 w-3" />
+              </a>
+            )}
           </div>
         </div>
       </section>

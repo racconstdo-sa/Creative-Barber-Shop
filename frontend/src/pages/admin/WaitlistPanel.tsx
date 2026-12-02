@@ -5,6 +5,7 @@ import { api, ApiError } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 import type { AdminWaitlistEntry } from '../../types'
 import { Card, EmptyState, LoadingRows, Tag } from './ui'
+import { waLink } from '../../data/site'
 
 const statusText: Record<AdminWaitlistEntry['status'], string> = {
   waiting: 'esperando',
@@ -74,14 +75,16 @@ export function WaitlistPanel() {
                 </p>
               </div>
               <div className="flex gap-2">
-                <a
-                  href={`https://wa.me/${e.customer_phone.replace(/\D+/g, '').replace(/^(\d{8})$/, '502$1')}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn-outline-light text-[9px]"
-                >
-                  WhatsApp
-                </a>
+                {waLink(e.customer_phone) && (
+                  <a
+                    href={waLink(e.customer_phone)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn-outline-light text-[9px]"
+                  >
+                    WhatsApp
+                  </a>
+                )}
                 <button type="button" onClick={() => void remove(e)} className="btn-outline-light text-[9px]">
                   Quitar
                 </button>

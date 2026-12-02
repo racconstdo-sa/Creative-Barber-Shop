@@ -4,6 +4,7 @@ import { api } from '../../lib/api'
 import { formatLongDate } from '../../lib/format'
 import type { ClientsReport } from '../../types'
 import { Card, EmptyState } from './ui'
+import { waLink } from '../../data/site'
 
 const days = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
 const order = [1, 2, 3, 4, 5, 6, 0]
@@ -60,8 +61,8 @@ export function ClientsInsights({ from, to }: { from: string; to: string }) {
                   <span className="text-bone/40"> · {c.visits} visita(s) · última {formatLongDate(c.last_visit)} (hace {c.days_since} días)
                     {c.usual_every_days ? ` · solía venir cada ${c.usual_every_days} días` : ''}</span>
                 </span>
-                {c.phone && (
-                  <a href={`https://wa.me/${c.phone.replace(/\D+/g, '').replace(/^(\d{8})$/, '502$1')}`} target="_blank" rel="noreferrer" className="btn-outline-light text-[9px]">
+                {waLink(c.phone) && (
+                  <a href={waLink(c.phone)} target="_blank" rel="noreferrer" className="btn-outline-light text-[9px]">
                     WhatsApp
                   </a>
                 )}

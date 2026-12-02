@@ -6,6 +6,7 @@ import { formatDateTime, formatMoney, statusLabel, statusTone } from '../lib/for
 import { useSettings } from '../context/SettingsContext'
 import { PageHero } from '../components/PageHero'
 import type { Order, OrderStatus } from '../types'
+import { waLink } from '../data/site'
 
 const steps: { key: OrderStatus; label: string; note: string }[] = [
   { key: 'pending', label: 'Recibido', note: 'Estamos preparando tu pedido.' },
@@ -130,15 +131,17 @@ export function OrderReceipt() {
                 </div>
 
                 <div className="mt-7 flex flex-wrap gap-2">
-                  <a
-                    href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent(`Hola ${site.name}, quiero consultar por mi pedido ${order.code}.`)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn-solid"
-                  >
-                    Consultar por WhatsApp
-                    <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" />
-                  </a>
+                  {site.whatsapp && (
+                    <a
+                      href={waLink(site.whatsapp, `Hola ${site.name}, quiero consultar por mi pedido ${order.code}.`)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn-solid"
+                    >
+                      Consultar por WhatsApp
+                      <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" />
+                    </a>
+                  )}
                   <button type="button" onClick={() => void load()} className="btn-outline">
                     Actualizar estado
                   </button>

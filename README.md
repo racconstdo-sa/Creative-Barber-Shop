@@ -209,7 +209,7 @@ Si no se configura, el formulario normal sigue funcionando y el botón de Google
 
 ## Notificaciones, cupones e inventario
 
-- **Notificaciones reales**: cada evento crea un registro en `notification_logs` y se envía al cliente por correo (si dejó uno) o por WhatsApp (teléfono). El envío corre en la cola (`QUEUE_CONNECTION=database`), fuera de la petición. Correo: ver *Correo con Resend*. WhatsApp: ver *WhatsApp*; sin proveedor, el registro queda como `logged` con un enlace `wa.me` para mandarlo a mano.
+- **Notificaciones reales**: cada evento crea un registro en `notification_logs` y se envía al cliente por WhatsApp (si dejó teléfono y el número de la barbería está vinculado) o por correo. El envío corre en la cola (`QUEUE_CONNECTION=database`), fuera de la petición. Correo: ver *Correo con Resend*. WhatsApp: ver *WhatsApp*; sin servicio configurado, el registro queda como `logged` con un enlace `wa.me` para mandarlo a mano.
 - **Reintentos**: en Admin > Notificaciones podés enviar pendientes/fallidas o reenviar una notificación individual. El comando `php artisan app:send-appointment-reminders` registra recordatorios de citas del día siguiente y `php artisan app:expire-redemptions` marca como vencidos los canjes pendientes (ambos programados).
 - **Cupones/promos**: Admin > Cupones permite crear códigos porcentaje/monto fijo, vigencia, mínimo y límite de usos. El checkout valida y aplica el cupón; al cancelar un pedido elegible, se devuelve el uso.
 - **Inventario avanzado**: productos incluyen SKU, proveedor, costo, punto de reorden, margen y valuación. Admin > Tienda permite ajustes manuales con motivo/costo/nota y kardex; Reportes muestra valuación y alertas de stock bajo.
@@ -226,6 +226,7 @@ Docker (VPS de DigitalOcean, Hetzner, Linode, AWS Lightsail…):
 | `app` | Laravel en PHP-FPM con OPcache. Migra y cachea la configuración al arrancar. |
 | `worker` | Cola de envíos (correo, WhatsApp). |
 | `scheduler` | Tareas programadas: recordatorios, cierre de turnos, copias de seguridad. |
+| `whatsapp` | Sesión de WhatsApp (QR) y envío espaciado de avisos. |
 | `db` | MySQL 8.4, sin puerto publicado. |
 | `caddy` | Opcional (`--profile https`): HTTPS automático con Let's Encrypt. |
 
@@ -383,23 +384,42 @@ inicial del apellido.
 
 ## WhatsApp
 
-`WHATSAPP_PROVIDER` elige cómo se mandan los avisos:
+Los avisos salen desde el WhatsApp de la barbería, vinculado como un dispositivo más (como WhatsApp
+Web). Lo hace el servicio `whatsapp` (carpeta `whatsapp/`, Node + whatsapp-web.js), que corre al lado
+de la API sin puerto publicado.
 
-| Proveedor | Variables | Notas |
+1. Levantá todo con `docker compose up -d --build` (la primera vez descarga Chromium).
+2. Entrá a **Admin → Notificaciones**. La tarjeta *WhatsApp* muestra un código QR.
+3. En el teléfono: WhatsApp › Dispositivos vinculados › Vincular un dispositivo, y escaneá el código.
+4. Al quedar *Conectado*, los avisos empiezan a salir. La sesión se guarda en el volumen
+   `whatsapp_data`, así que no hay que escanear de nuevo al reiniciar. Para cambiar de número:
+   *Desvincular número* y escanear otra vez.
+
+**Envío espaciado.** El servicio no manda todo de golpe: pone los mensajes en una cola y los manda
+de a uno, con "escribiendo…" antes de cada uno, una pausa al azar entre mensajes y un tope por hora
+y por día. Así una campaña o muchos recordatorios juntos no hacen que bloqueen el número. Se ajusta
+con estas variables:
+
+| Variable | Por defecto | Qué hace |
 | --- | --- | --- |
-| `meta` (oficial) | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE`, `WHATSAPP_TEMPLATE_LANG` | WhatsApp Cloud API (developers.facebook.com). |
-| `twilio` | `TWILIO_SID`, `TWILIO_TOKEN`, `TWILIO_WHATSAPP_FROM` | Bueno para probar con el sandbox de Twilio. |
-| `webhook` | `WHATSAPP_WEBHOOK_URL` (y opcional `WHATSAPP_TOKEN`) | POST JSON `{to, body, …}` a tu propio bot, n8n o Make. |
+| `WA_MIN_DELAY_SECONDS` / `WA_MAX_DELAY_SECONDS` | 20 / 45 | Pausa al azar entre un mensaje y el siguiente. |
+| `WA_MAX_PER_HOUR` | 40 | Máximo de mensajes por hora; el resto espera en la cola. |
+| `WA_MAX_PER_DAY` | 250 | Máximo por día. |
+| `WA_MAX_QUEUE_HOURS` | 12 | Lo que esperó más que esto sin salir se descarta (un recordatorio viejo ya no sirve). |
 
-> **Plantillas:** WhatsApp solo deja mandar texto libre a quien te escribió en las últimas 24 h. Para
-> recordatorios hace falta una **plantilla aprobada** en Meta con un único parámetro en el cuerpo, por
-> ejemplo `{{1}}`. Poné su nombre en `WHATSAPP_TEMPLATE` y cada aviso se manda con su texto como ese
-> parámetro.
+La cola se guarda en disco y sobrevive a un reinicio. En Notificaciones cada aviso pasa por
+*En cola* → *Enviado* (o *Falló*, con el motivo).
 
-Los teléfonos se normalizan a formato internacional (8 dígitos → `502…`; cambialo con
-`WHATSAPP_DEFAULT_COUNTRY`). Probalo con
-`docker compose exec api php artisan app:test-whatsapp 55551234`. Los envíos fallidos quedan en
-**Admin → Notificaciones** con el error del proveedor, para reintentar.
+**Canal.** Con el servicio configurado, a quien dejó un teléfono válido se le escribe por WhatsApp, y
+el correo queda de respaldo: si el número no tiene WhatsApp o el teléfono de la barbería está sin
+sesión, el aviso sale por correo. Sin correo de respaldo queda *Pendiente* con un enlace para
+mandarlo a mano, y al volver a vincular el número se reintenta solo lo de las últimas 6 horas.
+
+**Variables.** `WHATSAPP_TOKEN` es el secreto que comparten la API y el servicio (en producción poné uno
+largo al azar: `openssl rand -hex 24`). `WHATSAPP_SERVICE_URL` lo define cada docker-compose
+(`http://whatsapp:3000`). Los teléfonos se normalizan a formato internacional (8 dígitos → `502…`;
+cambialo con `WHATSAPP_DEFAULT_COUNTRY`). Prueba rápida:
+`docker compose exec api php artisan app:test-whatsapp 55551234`.
 
 ## Agenda: horarios, descansos y feriados
 

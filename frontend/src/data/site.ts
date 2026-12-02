@@ -371,7 +371,7 @@ export function toSiteConfig(settings: SiteSettings): SiteConfig {
     description: settings.description || defaultSiteSettings.description,
     phone: settings.phone || defaultSiteSettings.phone,
     phoneRaw: settings.phone_raw || defaultSiteSettings.phone_raw,
-    whatsapp: settings.whatsapp || defaultSiteSettings.whatsapp,
+    whatsapp: waNumber(settings.whatsapp || defaultSiteSettings.whatsapp),
     email: settings.email || defaultSiteSettings.email,
     address: settings.address || defaultSiteSettings.address,
     city: settings.city || defaultSiteSettings.city,
@@ -426,5 +426,19 @@ export const legalLinks = [
   { label: 'Términos de puntos', to: '/terminos-puntos' },
 ]
 
-export const waLink = (whatsapp: string, message: string) =>
-  `https://wa.me/${whatsapp}?text=${encodeURIComponent(message)}`
+/**
+ * Número para wa.me: solo dígitos y con código de país (8 dígitos → 502…), igual que
+ * WhatsAppService::normalize en el backend. Vacío si no sirve.
+ */
+export const waNumber = (phone?: string | null) => {
+  let digits = String(phone ?? '').replace(/\D+/g, '').replace(/^0+/, '')
+  if (digits.length === 8) digits = `502${digits}`
+  return digits.length >= 10 && digits.length <= 15 ? digits : ''
+}
+
+/** Enlace para abrir un chat de WhatsApp (con mensaje opcional). Vacío si el número no sirve. */
+export const waLink = (phone?: string | null, message?: string) => {
+  const number = waNumber(phone)
+  if (!number) return ''
+  return message ? `https://wa.me/${number}?text=${encodeURIComponent(message)}` : `https://wa.me/${number}`
+}

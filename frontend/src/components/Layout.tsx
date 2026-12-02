@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
 import { useSettings } from '../context/SettingsContext'
 import { Logo } from './Logo'
+import { waLink } from '../data/site'
 
 const navItems = [
   { label: 'Servicios', to: '/servicios' },
@@ -228,14 +229,16 @@ function Footer() {
               <a href={`mailto:${site.email}`} className="link-underline w-fit text-bone/80">
                 {site.email}
               </a>
-              <a
-                href={`https://wa.me/${site.whatsapp}`}
-                target="_blank"
-                rel="noreferrer"
-                className="link-underline w-fit text-brass"
-              >
-                WhatsApp directo
-              </a>
+              {site.whatsapp && (
+                <a
+                  href={waLink(site.whatsapp)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="link-underline w-fit text-brass"
+                >
+                  WhatsApp directo
+                </a>
+              )}
             </div>
           </div>
 
