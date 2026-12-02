@@ -16,23 +16,39 @@ const filters = [
 ]
 
 export function Shop() {
-  const { site } = useSettings()
+  const { site, loading: settingsLoading } = useSettings()
   const { data, loading, error } = useAsync(() => api.products())
   const [filter, setFilter] = useState('todo')
 
   const products = data?.data ?? []
+  // Tienda deshabilitada desde el admin, o sin ningún producto publicado.
+  const closed = data?.shop_enabled === false || (!loading && !error && products.length === 0) || (!settingsLoading && !site.shopOpen)
   const visible = filter === 'todo' ? products : products.filter((product) => product.category === filter)
 
   return (
     <>
       <SitePageHero page="shop">
-        <Link to="/carrito" className="btn-brass">
-          Ver mi carrito
-        </Link>
+        {!closed && (
+          <Link to="/carrito" className="btn-brass">
+            Ver mi carrito
+          </Link>
+        )}
       </SitePageHero>
 
       <section className="bg-bone py-14 sm:py-20">
         <div className="container-x">
+          {closed ? (
+            <div className="border border-ink/15 bg-paper p-8 text-center sm:p-14">
+              <p className="font-display text-2xl font-extrabold tracking-tight">La tienda no está disponible por ahora.</p>
+              <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-ink/55">
+                No tenemos productos a la venta en línea en este momento. Volvé pronto o preguntá en el studio.
+              </p>
+              <Link to="/reservar" className="btn-solid mt-7">
+                Reservar cita
+              </Link>
+            </div>
+          ) : (
+          <>
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-ink/15 pb-4">
             <div className="flex flex-wrap gap-2">
               {filters.map((item) => (
@@ -83,7 +99,10 @@ export function Shop() {
           {!loading && !error && visible.length === 0 && (
             <p className="mt-12 text-sm text-ink/50">No hay productos en esta categoría todavía.</p>
           )}
+          </>
+          )}
 
+          {!closed && (
           <Reveal>
             <div className="mt-16 grid gap-4 border border-ink/15 bg-paper p-6 sm:grid-cols-3 sm:p-8">
               {site.pages.shop_steps.map(({ title, text }, index) => (
@@ -97,6 +116,7 @@ export function Shop() {
               ))}
             </div>
           </Reveal>
+          )}
 
           <div className="mt-6 max-w-xl">
             <GiftCardBalance />

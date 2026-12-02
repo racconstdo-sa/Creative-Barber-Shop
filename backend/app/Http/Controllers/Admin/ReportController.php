@@ -76,7 +76,7 @@ class ReportController extends Controller
 
         return response()->streamDownload(function () use ($query) {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['codigo', 'fecha', 'estado', 'cliente', 'telefono', 'email', 'subtotal_q', 'descuento_q', 'cupon', 'total_q', 'items', 'notas']);
+            fputcsv($out, ['codigo', 'fecha', 'estado', 'cliente', 'telefono', 'email', 'subtotal_q', 'descuento_q', 'cupon', 'total_q', 'items', 'notas', 'medio_pago', 'comprobante']);
             $query->chunk(200, function ($rows) use ($out) {
                 foreach ($rows as $o) {
                     $items = $o->items->map(fn ($i) => "{$i->quantity}x {$i->name}")->implode(' | ');
@@ -93,6 +93,8 @@ class ReportController extends Controller
                         number_format($o->total_cents / 100, 2, '.', ''),
                         $items,
                         $o->notes,
+                        $o->payment_method,
+                        $o->payment_reference,
                     ]);
                 }
             });

@@ -32,6 +32,10 @@ function Header() {
   const [noticeDismissed, setNoticeDismissed] = useState(() => sessionStorage.getItem('cn-notice-dismissed') === site.announcement.text)
 
   const isHome = pathname === '/'
+  // "Tienda" y el carrito solo aparecen si la tienda está habilitada y tiene productos
+  // (el carrito se mantiene si ya hay algo adentro, para no perderlo de vista).
+  const links = site.shopOpen ? navItems : navItems.filter((item) => item.to !== '/tienda')
+  const showCart = site.shopOpen || count > 0
   const solid = scrolled || !isHome
   const showNotice = site.announcement.enabled && !!site.announcement.text.trim() && !noticeDismissed
 
@@ -77,7 +81,7 @@ function Header() {
           <Logo light={!solid} />
 
           <nav className="hidden items-center gap-7 lg:flex">
-            {navItems.map((item) => (
+            {links.map((item) => (
               <Link
                 key={item.to}
                 to={item.to}
@@ -91,18 +95,20 @@ function Header() {
           </nav>
 
           <div className="flex items-center gap-2 sm:gap-4">
-            <Link
-              to="/carrito"
-              className="relative inline-flex h-10 w-10 items-center justify-center transition-opacity hover:opacity-60"
-              aria-label="Carrito"
-            >
-              <BagIcon />
-              {count > 0 && (
-                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brass px-1 font-mono text-[9px] font-medium text-ink">
-                  {count}
-                </span>
-              )}
-            </Link>
+            {showCart && (
+              <Link
+                to="/carrito"
+                className="relative inline-flex h-10 w-10 items-center justify-center transition-opacity hover:opacity-60"
+                aria-label="Carrito"
+              >
+                <BagIcon />
+                {count > 0 && (
+                  <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brass px-1 font-mono text-[9px] font-medium text-ink">
+                    {count}
+                  </span>
+                )}
+              </Link>
+            )}
 
             <Link
               to="/cuenta"
@@ -152,7 +158,7 @@ function Header() {
           </div>
 
           <nav className="mt-14 flex flex-col">
-            {[...navItems, { label: 'Contacto', to: '/contacto' }, { label: 'Mi cuenta', to: '/cuenta' }, { label: 'Carrito', to: '/carrito' }].map(
+            {[...links, { label: 'Contacto', to: '/contacto' }, { label: 'Mi cuenta', to: '/cuenta' }, ...(showCart ? [{ label: 'Carrito', to: '/carrito' }] : [])].map(
               (item, index) => (
                 <Link
                   key={item.to}
@@ -263,9 +269,11 @@ function Footer() {
               <Link to="/cuenta" className="link-underline w-fit text-bone/80">
                 Programa de puntos
               </Link>
-              <Link to="/tienda" className="link-underline w-fit text-bone/80">
-                Tienda del studio
-              </Link>
+              {site.shopOpen && (
+                <Link to="/tienda" className="link-underline w-fit text-bone/80">
+                  Tienda del studio
+                </Link>
+              )}
             </div>
           </div>
 

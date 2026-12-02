@@ -80,6 +80,8 @@ export function Admin() {
   const { user, loading, logout } = useAuth()
   const { site } = useSettings()
   const [tab, setTab] = useState<Tab>('dashboard')
+  // Producto a abrir en Tienda (p. ej. desde la alerta de precio del Dashboard).
+  const [shopFocus, setShopFocus] = useState<number | null>(null)
   const perms = user?.permissions ?? (user?.role === 'admin' ? ['*'] : [])
   const can = (p: string | string[]) => perms.includes('*') || (Array.isArray(p) ? p.some((x) => perms.includes(x)) : perms.includes(p))
   const visibleTabs = tabs.filter((t) => can(tabPermissions[t.key]))
@@ -212,7 +214,11 @@ export function Admin() {
 
           <div className="min-w-0">
             <Suspense fallback={<LoadingRows />}>
-            {activeTab === 'dashboard' && <DashboardTab />}
+            {activeTab === 'dashboard' && (
+              <DashboardTab
+                onEditProduct={can(tabPermissions.shop) ? (id) => { setShopFocus(id); setTab('shop') } : undefined}
+              />
+            )}
             {activeTab === 'cash' && <CashTab />}
             {activeTab === 'prepaid' && <PrepaidTab />}
             {activeTab === 'appointments' && <AppointmentsTab />}
@@ -226,7 +232,7 @@ export function Admin() {
             {activeTab === 'campaigns' && <CampaignsTab />}
             {activeTab === 'rewards' && <RewardsTab />}
             {activeTab === 'reviews' && <ReviewsTab />}
-            {activeTab === 'shop' && <ShopTab />}
+            {activeTab === 'shop' && <ShopTab focusProductId={shopFocus} onFocusHandled={() => setShopFocus(null)} />}
             {activeTab === 'services' && <ServicesTab />}
             {activeTab === 'team' && <TeamTab />}
             {activeTab === 'gallery' && <GalleryTab />}

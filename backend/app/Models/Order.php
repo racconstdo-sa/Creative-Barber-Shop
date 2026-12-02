@@ -25,6 +25,7 @@ class Order extends Model
         'discount_cents',
         'total_cents',
         'payment_method',
+        'payment_reference',
         'paid_at',
         'status',
     ];
@@ -97,6 +98,7 @@ class Order extends Model
             'customer_email' => $this->customer_email,
             'notes' => $this->notes,
             'payment_method' => $this->payment_method,
+            'payment_reference' => $this->payment_reference,
             'paid_at' => $this->paid_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ]);

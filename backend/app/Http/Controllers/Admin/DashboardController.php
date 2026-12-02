@@ -75,6 +75,13 @@ class DashboardController extends Controller
             ->map->toAdminArray()
             ->values();
 
+        $priceAlerts = Product::withPriceAlert()
+            ->orderBy('name')
+            ->limit(20)
+            ->get()
+            ->map->toAdminArray()
+            ->values();
+
         $pendingOrders = Order::with('items')
             ->whereIn('status', [Order::STATUS_PENDING, Order::STATUS_READY])
             ->latest()
@@ -122,6 +129,7 @@ class DashboardController extends Controller
             'alerts' => [
                 'low_stock_threshold' => $lowStockThreshold,
                 'low_stock' => $lowStockProducts,
+                'price_alerts' => $priceAlerts,
                 'pending_orders' => $pendingOrders,
             ],
             'today' => [

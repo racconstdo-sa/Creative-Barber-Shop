@@ -101,7 +101,7 @@ class CashTest extends TestCase
         ])->assertCreated()->json('order.code');
         $order = Order::where('code', $orderCode)->firstOrFail();
         $this->patchJson("/api/admin/orders/{$order->id}/status", ['status' => 'ready'])->assertOk();
-        $this->patchJson("/api/admin/orders/{$order->id}/status", ['status' => 'delivered', 'payment_method' => 'transfer'])->assertOk();
+        $this->patchJson("/api/admin/orders/{$order->id}/status", ['status' => 'delivered', 'payment_method' => 'transfer', 'payment_reference' => 'TRF-1'])->assertOk();
 
         $this->getJson('/api/admin/cash?date='.Carbon::today()->toDateString())
             ->assertOk()

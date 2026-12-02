@@ -216,7 +216,10 @@ export function CashTab() {
                 {data.orders.map((o) => (
                   <div key={o.code} className="flex justify-between py-2 text-sm">
                     <span>{o.code} · {o.customer_name}</span>
-                    <span className="font-mono text-[11px]">{formatMoney(o.total_cents)} · {paymentLabels[o.payment_method ?? ''] ?? '—'}</span>
+                    <span className="font-mono text-[11px]">
+                      {formatMoney(o.total_cents)} · {paymentLabels[o.payment_method ?? ''] ?? '—'}
+                      {o.payment_reference && <span className="text-bone/45"> · N.º {o.payment_reference}</span>}
+                    </span>
                   </div>
                 ))}
               </div>
