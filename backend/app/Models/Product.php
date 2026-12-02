@@ -19,6 +19,7 @@ class Product extends Model
         'stock',
         'reorder_point',
         'is_active',
+        'archived_at',
         'sort',
     ];
 
@@ -30,7 +31,42 @@ class Product extends Model
             'stock' => 'integer',
             'reorder_point' => 'integer',
             'is_active' => 'boolean',
+            'archived_at' => 'datetime',
         ];
+    }
+
+    /** Productos que el público puede ver en la tienda (incluye los agotados). */
+    public function scopeVisible($query)
+    {
+        return $query->where('is_active', true)->whereNull('archived_at');
+    }
+
+    /**
+     * Estado de disponibilidad para el admin:
+     * archived = retirado del catálogo, hidden = oculto al público,
+     * sold_out = publicado pero sin stock, available = publicado y a la venta.
+     */
+    public function availability(): string
+    {
+        if ($this->archived_at) {
+            return 'archived';
+        }
+        if (! $this->is_active) {
+            return 'hidden';
+        }
+
+        return (int) $this->stock > 0 ? 'available' : 'sold_out';
+    }
+
+    /** Alerta de precio: el costo (última compra) iguala o supera el precio de venta. */
+    public function hasPriceAlert(): bool
+    {
+        return ! $this->archived_at && (int) $this->cost_cents > 0 && (int) $this->cost_cents >= (int) $this->price_cents;
+    }
+
+    public function scopeWithPriceAlert($query)
+    {
+        return $query->whereNull('archived_at')->where('cost_cents', '>', 0)->whereColumn('cost_cents', '>=', 'price_cents');
     }
 
     public function toPublicArray(): array
@@ -55,10 +91,13 @@ class Product extends Model
             'cost_cents' => $this->cost_cents,
             'reorder_point' => $this->reorder_point,
             'is_active' => $this->is_active,
+            'archived_at' => $this->archived_at?->toIso8601String(),
+            'availability' => $this->availability(),
             'sort' => $this->sort,
             'margin_cents' => max(0, (int) $this->price_cents - (int) $this->cost_cents),
             'inventory_value_cents' => max(0, (int) $this->stock) * max(0, (int) $this->cost_cents),
             'low_stock' => (int) $this->stock <= (int) $this->reorder_point,
+            'price_alert' => $this->hasPriceAlert(),
         ];
     }
 }

@@ -241,6 +241,25 @@ class Setting extends Model
         ];
     }
 
+    /** Interruptor global de la tienda (Admin > Tienda). Encendida por defecto. */
+    public static function shopEnabled(): bool
+    {
+        $value = static::where('key', 'shop')->first()?->value;
+
+        return (bool) ($value['enabled'] ?? true);
+    }
+
+    public static function setShopEnabled(bool $enabled): void
+    {
+        static::updateOrCreate(['key' => 'shop'], ['value' => ['enabled' => $enabled]]);
+    }
+
+    /** La tienda se muestra al público si está encendida y tiene al menos un producto visible. */
+    public static function shopAvailable(): bool
+    {
+        return static::shopEnabled() && Product::visible()->exists();
+    }
+
     public static function codePrefix(): string
     {
         $prefix = strtoupper(trim((string) (static::site()['code_prefix'] ?? '')));

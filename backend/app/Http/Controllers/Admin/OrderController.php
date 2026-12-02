@@ -44,6 +44,10 @@ class OrderController extends AdminController
             'status' => ['required', 'string', 'in:pending,ready,delivered,cancelled'],
             // Se paga al retirar: al entregar se registra cómo (para la caja del día).
             'payment_method' => ['nullable', 'string', 'in:cash,card,transfer'],
+            // Con tarjeta o transferencia se anota el n.º de comprobante para poder conciliar.
+            'payment_reference' => ['nullable', 'string', 'max:60'],
+        ], [
+            'payment_reference.max' => 'El número de comprobante no puede tener más de 60 caracteres.',
         ]);
 
         $next = $data['status'];
@@ -69,9 +73,24 @@ class OrderController extends AdminController
             ]);
         }
 
+        $paymentMethod = $data['payment_method'] ?? 'cash';
+        $paymentReference = trim((string) ($data['payment_reference'] ?? '')) ?: null;
+
+        if ($next === Order::STATUS_DELIVERED && in_array($paymentMethod, ['card', 'transfer'], true) && $paymentReference === null) {
+            throw ValidationException::withMessages([
+                'payment_reference' => $paymentMethod === 'card'
+                    ? 'Anotá el número de autorización del voucher de la tarjeta.'
+                    : 'Anotá el número de la transferencia.',
+            ]);
+        }
+
+        // En efectivo no hay comprobante que guardar.
+        if ($paymentMethod === 'cash') {
+            $paymentReference = null;
+        }
+
         $before = $order->status;
-        $paymentMethod = $data['payment_method'] ?? null;
-        DB::transaction(function () use ($order, $next, $allowed, $paymentMethod) {
+        DB::transaction(function () use ($order, $next, $allowed, $paymentMethod, $paymentReference) {
             $locked = Order::with('items')->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
             $current = $locked->status;
 
@@ -82,7 +101,8 @@ class OrderController extends AdminController
             }
 
             $locked->update(['status' => $next] + ($next === Order::STATUS_DELIVERED ? [
-                'payment_method' => $paymentMethod ?? 'cash',
+                'payment_method' => $paymentMethod,
+                'payment_reference' => $paymentReference,
                 'paid_at' => now(),
             ] : []));
 
@@ -119,7 +139,10 @@ class OrderController extends AdminController
             $order->setRelation('items', $locked->items);
         });
 
-        $this->audit($request, 'order.status_updated', 'order', $order->id, $order->code, ['status' => $before], ['status' => $next]);
+        $this->audit($request, 'order.status_updated', 'order', $order->id, $order->code, ['status' => $before], ['status' => $next] + ($next === Order::STATUS_DELIVERED ? [
+            'payment_method' => $order->payment_method,
+            'payment_reference' => $order->payment_reference,
+        ] : []));
         app(NotificationLogService::class)->log([
             'user_id' => $order->user_id,
             'type' => 'order.status_changed',

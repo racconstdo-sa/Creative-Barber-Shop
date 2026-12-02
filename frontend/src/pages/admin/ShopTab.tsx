@@ -1,12 +1,13 @@
 // Admin · ShopTab. Separado de pages/Admin.tsx; los componentes compartidos están en ./ui.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { PencilSquareIcon, PlusIcon, ShoppingBagIcon, TrashIcon } from '@heroicons/react/24/outline'
+import { ArrowUturnLeftIcon, DocumentArrowDownIcon, ExclamationTriangleIcon, PencilSquareIcon, PlusIcon, ShoppingBagIcon, TrashIcon } from '@heroicons/react/24/outline'
+import { useSettings } from '../../context/SettingsContext'
 import { useToast } from '../../context/ToastContext'
 import { api, ApiError } from '../../lib/api'
-import { formatMoney } from '../../lib/format'
-import type { AdminInventoryMovement, AdminProduct } from '../../types'
-import { Card, EmptyState, Field, FormActions, ImageField, LoadingRows, SectionHeader, Select, Tag, TextArea, Toggle } from './ui'
+import { cashMethodLabels, formatDateTime, formatMoney, parseISODate, paymentLabels, todayISO } from '../../lib/format'
+import type { AdminProduct, AdminPurchase, AdminSale, PriceAlert, ProductAvailability, PurchasesSummary, SalesSummary, ShopListFilters, ShopState } from '../../types'
+import { Card, EmptyState, Field, FormActions, ImageField, LoadingRows, SectionHeader, Tag, TextArea, Toggle } from './ui'
 
 export type ProductDraft = {
   name: string
@@ -38,18 +39,63 @@ export const emptyProduct: ProductDraft = {
   is_active: true,
 }
 
-export function ShopTab() {
+const availabilityLabels: Record<ProductAvailability, string> = {
+  available: 'Disponible',
+  sold_out: 'Agotado',
+  hidden: 'Oculto',
+  archived: 'Archivado',
+}
+
+const availabilityStyles: Record<ProductAvailability, string> = {
+  available: 'border-emerald-400/40 text-emerald-300',
+  sold_out: 'border-amber-400/40 text-amber-300',
+  hidden: 'border-bone/25 text-bone/50',
+  archived: 'border-red-400/30 text-red-200/60',
+}
+
+type ProductFilter = 'all' | ProductAvailability
+
+const filterOptions: { key: ProductFilter; label: string }[] = [
+  { key: 'all', label: 'Todos' },
+  { key: 'available', label: 'Disponibles' },
+  { key: 'sold_out', label: 'Agotados' },
+  { key: 'hidden', label: 'Ocultos' },
+  { key: 'archived', label: 'Archivados' },
+]
+
+export function AvailabilityBadge({ status }: { status: ProductAvailability }) {
+  return (
+    <span className={`border px-2 py-0.5 font-mono text-[8px] uppercase tracking-[0.12em] ${availabilityStyles[status]}`}>
+      {availabilityLabels[status]}
+    </span>
+  )
+}
+
+export function ShopTab({ focusProductId, onFocusHandled }: { focusProductId?: number | null; onFocusHandled?: () => void } = {}) {
   const { toast } = useToast()
+  const { refresh: refreshSettings } = useSettings()
   const [items, setItems] = useState<AdminProduct[]>([])
+  const [shop, setShop] = useState<ShopState | null>(null)
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState<AdminProduct | 'new' | null>(null)
   const [busy, setBusy] = useState<number | null>(null)
+  const [switching, setSwitching] = useState(false)
+  const [filter, setFilter] = useState<ProductFilter>('all')
+  // Costo anterior de los productos que la última compra dejó con alerta de precio.
+  const [recentAlerts, setRecentAlerts] = useState<Record<number, PriceAlert>>({})
+  const formRef = useRef<HTMLDivElement>(null)
+
+  const editProduct = (item: AdminProduct) => {
+    setEditing(item)
+    window.setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+  }
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
       const result = await api.admin.products()
       setItems(result.data)
+      setShop(result.shop)
     } catch (cause) {
       toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos cargar la tienda.', 'error')
     } finally {
@@ -57,16 +103,70 @@ export function ShopTab() {
     }
   }, [toast])
 
+  // Recarga productos y ajustes públicos (menú, inicio, carrito) después de un cambio.
+  const reload = useCallback(async () => {
+    await Promise.all([load(), refreshSettings()])
+  }, [load, refreshSettings])
+
+  const switchShop = async (enabled: boolean) => {
+    setSwitching(true)
+    try {
+      const result = await api.admin.updateShop(enabled)
+      setShop(result.shop)
+      await refreshSettings()
+      toast(result.message, enabled ? 'success' : 'info')
+    } catch (cause) {
+      toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos cambiar el estado de la tienda.', 'error')
+    } finally {
+      setSwitching(false)
+    }
+  }
+
+  const restore = async (item: AdminProduct) => {
+    setBusy(item.id)
+    try {
+      const result = await api.admin.restoreProduct(item.id)
+      toast(result.message, 'info')
+      await reload()
+    } catch (cause) {
+      toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos restaurar el producto.', 'error')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  // Llegada desde el Dashboard ("Modificar precio"): abre el formulario de ese producto.
+  useEffect(() => {
+    if (!focusProductId || loading) return
+    const item = items.find((product) => product.id === focusProductId)
+    if (item) editProduct(item)
+    onFocusHandled?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusProductId, loading, items])
+
+  const priceAlerts = items.filter((item) => item.price_alert)
+
+  const counts = items.reduce<Record<ProductFilter, number>>(
+    (acc, item) => {
+      acc[item.availability] += 1
+      if (item.availability !== 'archived') acc.all += 1
+      return acc
+    },
+    { all: 0, available: 0, sold_out: 0, hidden: 0, archived: 0 },
+  )
+  const visibleItems = items.filter((item) => (filter === 'all' ? item.availability !== 'archived' : item.availability === filter))
+
   useEffect(() => {
     void load()
   }, [load])
 
   const archive = async (item: AdminProduct) => {
+    if (!window.confirm(`¿Archivar "${item.name}"? Sale del catálogo; su stock se conserva. Podés restaurarlo después.`)) return
     setBusy(item.id)
     try {
       const result = await api.admin.deleteProduct(item.id)
       toast(result.message, 'info')
-      await load()
+      await reload()
     } catch (cause) {
       toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos archivar el producto.', 'error')
     } finally {
@@ -78,8 +178,15 @@ export function ShopTab() {
     setBusy(item.id)
     try {
       await api.admin.updateProduct(item.id, { ...item, is_active: !item.is_active })
-      await load()
-      toast(item.is_active ? 'Producto oculto de la tienda.' : 'Producto publicado de nuevo.', 'info')
+      await reload()
+      toast(
+        item.is_active
+          ? 'Producto oculto: ya no lo ve el público.'
+          : item.stock > 0
+            ? 'Producto publicado y a la venta.'
+            : 'Producto publicado como agotado: se ve en la tienda pero no se puede comprar.',
+        'info',
+      )
     } catch (cause) {
       toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos actualizar el producto.', 'error')
     } finally {
@@ -91,7 +198,7 @@ export function ShopTab() {
     <div className="space-y-5">
       <SectionHeader
         title="Tienda"
-        description="Los productos de /tienda. Archivar un producto lo oculta sin borrar el historial de pedidos."
+        description="Los productos de /tienda. Ocultar lo saca de la vista del público; archivar lo retira del catálogo sin borrar el historial de pedidos."
         action={
           <button type="button" onClick={() => setEditing('new')} className="btn-brass">
             <PlusIcon className="h-3.5 w-3.5" />
@@ -100,6 +207,43 @@ export function ShopTab() {
         }
       />
 
+      <ShopSwitch shop={shop} switching={switching} onChange={(enabled) => void switchShop(enabled)} />
+
+      {priceAlerts.length > 0 && (
+        <section className="border border-red-400/40 bg-red-500/[0.06] p-5">
+          <div className="flex items-start gap-3">
+            <ExclamationTriangleIcon className="mt-0.5 h-5 w-5 shrink-0 text-red-300" />
+            <div className="min-w-0 flex-1">
+              <p className="font-display text-base font-extrabold tracking-tight text-red-100">
+                Alerta de precio: {priceAlerts.length} producto(s) cuestan lo mismo o más de lo que se venden
+              </p>
+              <p className="mt-1 text-xs text-red-100/60">El costo de la última compra iguala o supera el precio de venta. Modificá el precio para no vender con pérdida.</p>
+              <div className="mt-4 divide-y divide-red-400/15 border-y border-red-400/15">
+                {priceAlerts.map((item) => {
+                  const recent = recentAlerts[item.id]
+                  return (
+                    <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium">{item.name}</p>
+                        <p className="mt-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-bone/50">
+                          venta {formatMoney(item.price_cents)} · costo <span className="text-red-300">{formatMoney(item.cost_cents || 0)}</span>
+                          {recent && recent.previous_cost_cents > 0 && <> · antes costaba {formatMoney(recent.previous_cost_cents)}</>}
+                        </p>
+                      </div>
+                      <button type="button" onClick={() => editProduct(item)} className="btn-brass">
+                        <PencilSquareIcon className="h-3.5 w-3.5" />
+                        Modificar precio
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <div ref={formRef} className="scroll-mt-24">
       {editing && (
         <ProductForm
           key={editing === 'new' ? 'new' : editing.id}
@@ -107,18 +251,38 @@ export function ShopTab() {
           onCancel={() => setEditing(null)}
           onSaved={async () => {
             setEditing(null)
-            await load()
+            await reload()
           }}
         />
+      )}
+      </div>
+
+      {!loading && items.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {filterOptions.map((option) => (
+            <button
+              key={option.key}
+              type="button"
+              onClick={() => setFilter(option.key)}
+              className={`px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] transition-colors ${
+                filter === option.key ? 'bg-bone text-ink' : 'border border-bone/20 text-bone/60 hover:border-bone hover:text-bone'
+              }`}
+            >
+              {option.label} · {counts[option.key]}
+            </button>
+          ))}
+        </div>
       )}
 
       {loading ? (
         <LoadingRows />
       ) : items.length === 0 ? (
         <EmptyState text="Todavía no hay productos en la tienda." />
+      ) : visibleItems.length === 0 ? (
+        <EmptyState text="No hay productos con ese estado." />
       ) : (
         <div className="divide-y divide-bone/10 border-y border-bone/10">
-          {items.map((item) => (
+          {visibleItems.map((item) => (
             <div key={item.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
               <div className="flex min-w-0 items-center gap-4">
                 {item.image_url ? (
@@ -135,20 +299,45 @@ export function ShopTab() {
                 )}
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className={`text-sm font-medium ${item.is_active ? '' : 'text-bone/40 line-through'}`}>
+                    <p
+                      className={`text-sm font-medium ${
+                        item.availability === 'archived' ? 'text-bone/40 line-through' : item.availability === 'hidden' ? 'text-bone/50' : ''
+                      }`}
+                    >
                       {item.name}
                     </p>
+                    <AvailabilityBadge status={item.availability} />
                     <Tag>{item.category}</Tag>
                     {item.sku && <Tag>SKU {item.sku}</Tag>}
-                    {item.low_stock && item.is_active && <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-amber-300">Stock bajo</span>}
-                    {!item.is_active && <Tag>archivado</Tag>}
+                    {item.price_alert && (
+                      <span className="inline-flex items-center gap-1 border border-red-400/40 px-2 py-0.5 font-mono text-[8px] uppercase tracking-[0.12em] text-red-300">
+                        <ExclamationTriangleIcon className="h-3 w-3" />
+                        Precio ≤ costo
+                      </span>
+                    )}
+                    {item.low_stock && item.availability === 'available' && (
+                      <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-amber-300">Stock bajo</span>
+                    )}
                   </div>
                   <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.12em] text-bone/35">
-                    {formatMoney(item.price_cents)} · costo {formatMoney(item.cost_cents || 0)} · margen {formatMoney(item.margin_cents || 0)} · stock {item.stock}/{item.reorder_point ?? 0}
+                    {formatMoney(item.price_cents)} · costo {formatMoney(item.cost_cents || 0)} · margen {formatMoney(item.margin_cents || 0)} · stock {item.stock} · mínimo {item.reorder_point ?? 0}
                   </p>
                 </div>
               </div>
 
+              {item.availability === 'archived' ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void restore(item)}
+                  disabled={busy === item.id}
+                  className="inline-flex items-center gap-1.5 border border-bone/20 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-bone/60 transition-colors hover:border-bone hover:text-bone disabled:opacity-40"
+                >
+                  <ArrowUturnLeftIcon className="h-3.5 w-3.5" />
+                  Restaurar
+                </button>
+              </div>
+              ) : (
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -160,7 +349,7 @@ export function ShopTab() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setEditing(item)}
+                  onClick={() => editProduct(item)}
                   className="inline-flex items-center gap-1.5 border border-bone/20 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-bone/60 transition-colors hover:border-bone hover:text-bone"
                 >
                   <PencilSquareIcon className="h-3.5 w-3.5" />
@@ -176,91 +365,458 @@ export function ShopTab() {
                   Archivar
                 </button>
               </div>
+              )}
             </div>
           ))}
         </div>
       )}
 
-      <InventoryMovementsPanel />
+      <PurchasesPanel
+        products={items}
+        onSaved={async (alerts) => {
+          if (alerts.length > 0) {
+            setRecentAlerts((current) => ({ ...current, ...Object.fromEntries(alerts.map((alert) => [alert.product_id, alert])) }))
+          }
+          await reload()
+        }}
+      />
+
+      <SalesPanel products={items} />
     </div>
   )
 }
 
-export function InventoryMovementsPanel() {
+/**
+ * Ventas: pedidos de la tienda entregados y cobrados (lo que descontó stock).
+ * Solo lectura; los estados se manejan en Admin > Pedidos.
+ */
+export function SalesPanel({ products }: { products: AdminProduct[] }) {
   const { toast } = useToast()
-  const [items, setItems] = useState<AdminInventoryMovement[]>([])
-  const [products, setProducts] = useState<AdminProduct[]>([])
+  const [items, setItems] = useState<AdminSale[]>([])
+  const [summary, setSummary] = useState<SalesSummary | null>(null)
+  const [filters, setFilters] = useState<ShopListFilters>(monthFilters)
+  const applied = useDebounced(filters, 350)
+  const [page, setPage] = useState(1)
+  const [lastPage, setLastPage] = useState(1)
   const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+
+  const load = useCallback(
+    async (nextPage = 1) => {
+      if (nextPage === 1) setLoading(true)
+      else setLoadingMore(true)
+      try {
+        const result = await api.admin.sales({ ...applied, page: nextPage, per_page: 20 })
+        setItems((current) => (nextPage === 1 ? result.data : [...current, ...result.data]))
+        setSummary(result.summary)
+        setPage(result.meta.current_page)
+        setLastPage(result.meta.last_page)
+      } catch (cause) {
+        toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos cargar las ventas.', 'error')
+      } finally {
+        setLoading(false)
+        setLoadingMore(false)
+      }
+    },
+    [toast, applied],
+  )
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  return (
+    <Card title="Ventas" description="Pedidos de la tienda entregados y cobrados: lo que salió del stock. Los estados de cada pedido se manejan en Pedidos.">
+      <ShopFilters value={filters} onChange={setFilters} products={products} searchPlaceholder="Pedido, cliente o N.º de comprobante" withPayment />
+
+      {summary && (
+        <Totals
+          items={[
+            ['Ventas', String(summary.sales)],
+            ['Unidades vendidas', String(summary.units)],
+            ['Total cobrado', formatMoney(summary.total_cents)],
+          ]}
+        />
+      )}
+
+      {loading ? (
+        <LoadingRows />
+      ) : items.length === 0 ? (
+        <EmptyState text={hasFilters(filters) ? 'No hay ventas con estos filtros.' : 'Todavía no hay ventas. Aparecen acá cuando un pedido se marca como entregado y cobrado.'} />
+      ) : (
+        <>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-bone/10 text-left font-mono text-[9px] uppercase tracking-[0.14em] text-bone/40">
+                  <th className="py-2 pr-3">Fecha</th>
+                  <th className="py-2 pr-3">Pedido</th>
+                  <th className="py-2 pr-3">Cliente</th>
+                  <th className="py-2 pr-3">Productos</th>
+                  <th className="py-2 pr-3">Unidades</th>
+                  <th className="py-2 pr-3">Total</th>
+                  <th className="py-2">Pago</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((sale) => (
+                  <tr key={sale.id} className="border-b border-bone/5 align-top">
+                    <td className="whitespace-nowrap py-2 pr-3 font-mono text-[10px] text-bone/50">{sale.paid_at ? formatDateTime(sale.paid_at) : '—'}</td>
+                    <td className="py-2 pr-3 font-mono text-[11px]">{sale.code}</td>
+                    <td className="py-2 pr-3 text-xs text-bone/60">{sale.customer_name}</td>
+                    <td className="py-2 pr-3 text-xs text-bone/70">
+                      {sale.items.map((item) => (
+                        <div key={item.id}>
+                          {item.name} <span className="font-mono text-[10px] text-red-300">−{item.quantity}</span>
+                        </div>
+                      ))}
+                    </td>
+                    <td className="py-2 pr-3 font-mono text-[10px] text-red-300">−{sale.units}</td>
+                    <td className="whitespace-nowrap py-2 pr-3 font-mono text-[10px] text-bone/60">
+                      {formatMoney(sale.total_cents)}
+                      {sale.discount_cents > 0 && <span className="block text-bone/35">desc. {formatMoney(sale.discount_cents)}</span>}
+                    </td>
+                    <td className="py-2 text-xs text-bone/60">
+                      {paymentLabels[sale.payment_method ?? ''] ?? '—'}
+                      {sale.payment_reference && <span className="block font-mono text-[10px] text-bone/40">N.º {sale.payment_reference}</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <LoadMore show={page < lastPage} loading={loadingMore} onClick={() => void load(page + 1)} label="Ver más ventas" />
+        </>
+      )}
+    </Card>
+  )
+}
+
+function ShopSwitch({ shop, switching, onChange }: { shop: ShopState | null; switching: boolean; onChange: (enabled: boolean) => void }) {
+  if (!shop) return null
+
+  const status = !shop.enabled
+    ? { tone: 'text-red-200/70', text: 'Deshabilitada: no aparece en el sitio (menú, inicio, /tienda) y no recibe pedidos.' }
+    : shop.available
+      ? { tone: 'text-emerald-300', text: `Visible en el sitio · ${shop.visible_products} producto(s) publicados.` }
+      : { tone: 'text-amber-300', text: 'Habilitada, pero oculta al público: no hay productos publicados.' }
+
+  return (
+    <section className="flex flex-wrap items-center justify-between gap-4 border border-bone/15 bg-white/[0.02] p-5">
+      <div className="min-w-0">
+        <p className="font-display text-base font-extrabold tracking-tight">Tienda en línea</p>
+        <p className={`mt-1 font-mono text-[10px] uppercase tracking-[0.12em] ${status.tone}`}>{status.text}</p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={shop.enabled}
+        disabled={switching}
+        onClick={() => onChange(!shop.enabled)}
+        className={`inline-flex items-center gap-3 border px-3 py-2 font-mono text-[9px] uppercase tracking-[0.14em] transition-colors disabled:opacity-40 ${
+          shop.enabled ? 'border-emerald-400/40 text-emerald-300 hover:border-emerald-300' : 'border-bone/20 text-bone/60 hover:border-bone hover:text-bone'
+        }`}
+      >
+        <span className={`relative h-4 w-7 rounded-full transition-colors ${shop.enabled ? 'bg-emerald-400/70' : 'bg-bone/20'}`}>
+          <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-bone transition-all ${shop.enabled ? 'left-3.5' : 'left-0.5'}`} />
+        </span>
+        {switching ? 'Guardando…' : shop.enabled ? 'Habilitada' : 'Deshabilitada'}
+      </button>
+    </section>
+  )
+}
+
+type PurchaseLine = { product_id: string; quantity: string; unit_cost: string }
+
+const emptyLine: PurchaseLine = { product_id: '', quantity: '1', unit_cost: '' }
+
+/**
+ * Compras: la única forma de sumar stock. Cada compra lleva su documento
+ * (número y archivo opcional) y una o más líneas de producto. Las ventas descuentan.
+ */
+export function PurchasesPanel({ products, onSaved }: { products: AdminProduct[]; onSaved: (alerts: PriceAlert[]) => Promise<void> }) {
+  const { toast } = useToast()
+  const [items, setItems] = useState<AdminPurchase[]>([])
+  const [summary, setSummary] = useState<PurchasesSummary | null>(null)
+  const [filters, setFilters] = useState<ShopListFilters>(monthFilters)
+  const applied = useDebounced(filters, 350)
+  const [page, setPage] = useState(1)
+  const [lastPage, setLastPage] = useState(1)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [draft, setDraft] = useState({ product_id: '', quantity: '', unit_cost_cents: '', reason: 'adjustment', note: '' })
+  const [error, setError] = useState<string | null>(null)
+  const [documentNumber, setDocumentNumber] = useState('')
+  const [supplier, setSupplier] = useState('')
+  const [purchasedAt, setPurchasedAt] = useState(todayISO())
+  const [note, setNote] = useState('')
+  const [file, setFile] = useState<File | null>(null)
+  const [lines, setLines] = useState<PurchaseLine[]>([{ ...emptyLine }])
+  const [fileKey, setFileKey] = useState(0)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      const [res, prods] = await Promise.all([api.admin.inventoryMovements({ per_page: 20 }), api.admin.products()])
-      setItems(res.data)
-      setProducts(prods.data)
-    } catch (cause) {
-      toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos cargar inventario.', 'error')
-    } finally { setLoading(false) }
-  }, [toast])
-  useEffect(() => { void load() }, [load])
+  const selectable = products.filter((product) => product.availability !== 'archived')
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!draft.product_id || !draft.quantity) return
+  const load = useCallback(
+    async (nextPage = 1) => {
+      if (nextPage === 1) setLoading(true)
+      else setLoadingMore(true)
+      try {
+        const result = await api.admin.purchases({ ...applied, page: nextPage, per_page: 20 })
+        setItems((current) => (nextPage === 1 ? result.data : [...current, ...result.data]))
+        setSummary(result.summary)
+        setPage(result.meta.current_page)
+        setLastPage(result.meta.last_page)
+      } catch (cause) {
+        toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos cargar las compras.', 'error')
+      } finally {
+        setLoading(false)
+        setLoadingMore(false)
+      }
+    },
+    [toast, applied],
+  )
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const reset = () => {
+    setDocumentNumber('')
+    setSupplier('')
+    setPurchasedAt(todayISO())
+    setNote('')
+    setFile(null)
+    setFileKey((key) => key + 1)
+    setLines([{ ...emptyLine }])
+    setError(null)
+  }
+
+  const setLine = (index: number, patch: Partial<PurchaseLine>) =>
+    setLines((current) => current.map((line, i) => (i === index ? { ...line, ...patch } : line)))
+
+  const pickProduct = (index: number, productId: string) => {
+    const product = selectable.find((p) => String(p.id) === productId)
+    setLine(index, {
+      product_id: productId,
+      unit_cost: product && product.cost_cents ? (product.cost_cents / 100).toFixed(2) : '',
+    })
+  }
+
+  const total = lines.reduce((sum, line) => sum + Math.round(Number(line.unit_cost || 0) * 100) * (Number(line.quantity) || 0), 0)
+  const units = lines.reduce((sum, line) => sum + (Number(line.quantity) || 0), 0)
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    const filled = lines.filter((line) => line.product_id)
+    if (filled.length === 0) {
+      setError('Agregá al menos un producto a la compra.')
+      return
+    }
     setSaving(true)
+    setError(null)
     try {
-      await api.admin.createInventoryMovement({
-        product_id: Number(draft.product_id),
-        quantity: Number(draft.quantity),
-        unit_cost_cents: draft.unit_cost_cents ? Number(draft.unit_cost_cents) : undefined,
-        reason: draft.reason,
-        note: draft.note || undefined,
+      const result = await api.admin.createPurchase({
+        document_number: documentNumber.trim(),
+        supplier: supplier.trim() || undefined,
+        purchased_at: purchasedAt,
+        note: note.trim() || undefined,
+        document: file,
+        items: filled.map((line) => ({
+          product_id: Number(line.product_id),
+          quantity: Number(line.quantity) || 0,
+          unit_cost_cents: line.unit_cost !== '' ? Math.round(Number(line.unit_cost) * 100) : undefined,
+        })),
       })
-      toast('Movimiento registrado.')
-      setDraft({ product_id: '', quantity: '', unit_cost_cents: '', reason: 'adjustment', note: '' })
-      await load()
-    } catch (cause) { toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos registrar el movimiento.', 'error') }
-    finally { setSaving(false) }
+      toast(result.message, result.price_alerts.length > 0 ? 'error' : 'success')
+      reset()
+      setOpen(false)
+      await Promise.all([load(), onSaved(result.price_alerts)])
+    } catch (cause) {
+      const message = cause instanceof ApiError ? cause.firstError() : 'No pudimos registrar la compra.'
+      setError(message)
+      toast(message, 'error')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const downloadDocument = async (purchase: AdminPurchase) => {
+    try {
+      await api.admin.purchaseDocument(purchase)
+    } catch (cause) {
+      toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos descargar el documento.', 'error')
+    }
   }
 
   return (
-    <Card title="Movimientos de inventario" description="Kardex avanzado con ajustes manuales, costo unitario y motivo.">
-      <form onSubmit={submit} className="mb-5 grid gap-3 border border-bone/10 p-3 sm:grid-cols-2 lg:grid-cols-6">
-        <label className="block">
-          <span className="mb-1 block font-mono text-[9px] uppercase tracking-[0.14em] text-bone/45">Producto</span>
-          <select value={draft.product_id} onChange={(e) => setDraft((d) => ({ ...d, product_id: e.target.value }))} className="field-light" required>
-            <option value="">Seleccionar...</option>
-            {products.map((p) => <option key={p.id} value={p.id}>{p.name} (stock {p.stock})</option>)}
-          </select>
-        </label>
-        <Field label="Cantidad (+/-)" type="number" value={draft.quantity} onChange={(v) => setDraft((d) => ({ ...d, quantity: v }))} required />
-        <Field label="Costo unit. centavos" type="number" value={draft.unit_cost_cents} onChange={(v) => setDraft((d) => ({ ...d, unit_cost_cents: v }))} />
-        <Select label="Motivo" value={draft.reason} onChange={(v) => setDraft((d) => ({ ...d, reason: v }))} options={[{value:'purchase',label:'Compra'},{value:'adjustment',label:'Ajuste'},{value:'damage',label:'Daño'},{value:'return',label:'Devolución'},{value:'count',label:'Conteo'},{value:'initial',label:'Inicial'},{value:'other',label:'Otro'}]} />
-        <Field label="Nota" value={draft.note} onChange={(v) => setDraft((d) => ({ ...d, note: v }))} />
-        <div className="flex items-end"><button type="submit" disabled={saving} className="btn-brass w-full disabled:opacity-40">{saving ? 'Guardando...' : 'Registrar'}</button></div>
-      </form>
+    <Card title="Compras" description="La única forma de cargar stock: registrá el documento de compra y cuántas unidades entraron de cada producto. Las ventas lo descuentan solas.">
+      {!open ? (
+        <button type="button" onClick={() => setOpen(true)} className="btn-brass mb-5">
+          <PlusIcon className="h-3.5 w-3.5" />
+          Registrar compra
+        </button>
+      ) : (
+        <form onSubmit={submit} className="mb-6 border border-brass/40 bg-white/[0.04] p-4 sm:p-5">
+          <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-brass">Nueva compra</p>
 
-      {loading ? <LoadingRows /> : items.length === 0 ? <EmptyState text="Todavía no hay movimientos registrados." /> : (
+          <div className="mt-4 grid gap-4 sm:grid-cols-3">
+            <Field label="No. de documento (factura)" value={documentNumber} onChange={setDocumentNumber} required />
+            <Field label="Proveedor" value={supplier} onChange={setSupplier} />
+            <Field label="Fecha de compra" type="date" value={purchasedAt} onChange={setPurchasedAt} required />
+          </div>
+
+          <label className="mt-4 block">
+            <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.16em] text-bone/40">Documento de compra (PDF o foto, opcional)</span>
+            <input
+              key={fileKey}
+              type="file"
+              accept="application/pdf,image/jpeg,image/png,image/webp"
+              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+              className="block w-full text-xs text-bone/60 file:mr-3 file:border file:border-bone/20 file:bg-transparent file:px-3 file:py-1.5 file:font-mono file:text-[9px] file:uppercase file:tracking-[0.12em] file:text-bone/70"
+            />
+          </label>
+
+          <div className="mt-5 space-y-3">
+            <div className="hidden gap-3 font-mono text-[9px] uppercase tracking-[0.14em] text-bone/40 sm:grid sm:grid-cols-[1fr_110px_140px_32px]">
+              <span>Producto</span>
+              <span>Cantidad</span>
+              <span>Costo unit. (Q)</span>
+              <span />
+            </div>
+            {lines.map((line, index) => {
+              const product = selectable.find((p) => String(p.id) === line.product_id)
+              const cost = line.unit_cost !== '' ? Math.round(Number(line.unit_cost) * 100) : product?.cost_cents ?? 0
+              const losing = !!product && cost > 0 && cost >= product.price_cents
+              return (
+              <div key={index}>
+              <div className="grid gap-3 sm:grid-cols-[1fr_110px_140px_32px] sm:items-center">
+                <select value={line.product_id} onChange={(event) => pickProduct(index, event.target.value)} className="field-light" required>
+                  <option value="">Seleccionar producto…</option>
+                  {selectable.map((product) => (
+                    <option key={product.id} value={product.id} disabled={lines.some((l, i) => i !== index && l.product_id === String(product.id))}>
+                      {product.name} (stock {product.stock})
+                    </option>
+                  ))}
+                </select>
+                <input type="number" min={1} value={line.quantity} onChange={(event) => setLine(index, { quantity: event.target.value })} className="field-light" aria-label="Cantidad" required />
+                <input type="number" min={0} step="0.01" value={line.unit_cost} onChange={(event) => setLine(index, { unit_cost: event.target.value })} className="field-light" aria-label="Costo unitario" placeholder="Costo actual" />
+                <button
+                  type="button"
+                  onClick={() => setLines((current) => (current.length > 1 ? current.filter((_, i) => i !== index) : current))}
+                  disabled={lines.length === 1}
+                  className="flex h-9 items-center justify-center text-bone/40 hover:text-red-200 disabled:opacity-30"
+                  aria-label="Quitar línea"
+                >
+                  <TrashIcon className="h-4 w-4" />
+                </button>
+              </div>
+              {losing && product && (
+                <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-red-300">
+                  <ExclamationTriangleIcon className="h-3.5 w-3.5 shrink-0" />
+                  El costo ({formatMoney(cost)}) iguala o supera el precio de venta ({formatMoney(product.price_cents)}). Después de guardar te vamos a pedir que modifiques el precio.
+                </p>
+              )}
+              </div>
+              )
+            })}
+            <button
+              type="button"
+              onClick={() => setLines((current) => [...current, { ...emptyLine }])}
+              disabled={lines.length >= selectable.length}
+              className="inline-flex items-center gap-1.5 border border-bone/20 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-bone/60 transition-colors hover:border-bone hover:text-bone disabled:opacity-40"
+            >
+              <PlusIcon className="h-3.5 w-3.5" />
+              Agregar producto
+            </button>
+          </div>
+
+          <div className="mt-4">
+            <TextArea label="Nota" value={note} onChange={setNote} rows={2} />
+          </div>
+
+          <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.12em] text-bone/50">
+            {units} unidad(es) · total {formatMoney(total)}
+          </p>
+
+          <FormActions
+            error={error}
+            saving={saving}
+            onCancel={() => {
+              reset()
+              setOpen(false)
+            }}
+          />
+        </form>
+      )}
+
+      <ShopFilters value={filters} onChange={setFilters} products={products} searchPlaceholder="Documento o proveedor" />
+
+      {summary && (
+        <Totals
+          items={[
+            ['Compras', String(summary.purchases)],
+            ['Unidades compradas', String(summary.units)],
+            ['Total invertido', formatMoney(summary.total_cost_cents)],
+          ]}
+        />
+      )}
+
+      {loading ? (
+        <LoadingRows />
+      ) : items.length === 0 ? (
+        <EmptyState text={hasFilters(filters) ? 'No hay compras con estos filtros.' : 'Todavía no hay compras registradas.'} />
+      ) : (
+        <>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead><tr className="border-b border-bone/10 text-left font-mono text-[9px] uppercase tracking-[0.14em] text-bone/40"><th className="py-2 pr-2">Fecha</th><th className="py-2 pr-2">Producto</th><th className="py-2 pr-2">Tipo/Motivo</th><th className="py-2 pr-2">Cant.</th><th className="py-2 pr-2">Stock</th><th className="py-2 pr-2">Costo</th><th className="py-2">Nota</th></tr></thead>
+            <thead>
+              <tr className="border-b border-bone/10 text-left font-mono text-[9px] uppercase tracking-[0.14em] text-bone/40">
+                <th className="py-2 pr-3">Fecha</th>
+                <th className="py-2 pr-3">Documento</th>
+                <th className="py-2 pr-3">Proveedor</th>
+                <th className="py-2 pr-3">Productos</th>
+                <th className="py-2 pr-3">Unidades</th>
+                <th className="py-2 pr-3">Total</th>
+                <th className="py-2">Archivo</th>
+              </tr>
+            </thead>
             <tbody>
-              {items.map((m) => (
-                <tr key={m.id} className="border-b border-bone/5 align-top">
-                  <td className="py-2 pr-2 font-mono text-[10px] text-bone/45 whitespace-nowrap">{m.created_at ? new Date(m.created_at).toLocaleString('es-GT') : '—'}</td>
-                  <td className="py-2 pr-2">{m.product_name || `#${m.product_id}`}</td>
-                  <td className="py-2 pr-2 font-mono text-[10px] text-bone/45">{m.type}{m.reason ? ` / ${m.reason}` : ''}</td>
-                  <td className={`py-2 pr-2 font-mono text-[10px] ${m.quantity > 0 ? 'text-emerald-300' : 'text-red-300'}`}>{m.quantity > 0 ? `+${m.quantity}` : m.quantity}</td>
-                  <td className="py-2 pr-2 font-mono text-[10px] text-bone/45">{m.stock_before} → {m.stock_after}</td>
-                  <td className="py-2 pr-2 font-mono text-[10px] text-bone/45">{m.unit_cost_cents != null ? formatMoney(m.unit_cost_cents) : '—'}</td>
-                  <td className="py-2 text-xs text-bone/50">{m.note || '—'}</td>
+              {items.map((purchase) => (
+                <tr key={purchase.id} className="border-b border-bone/5 align-top">
+                  <td className="whitespace-nowrap py-2 pr-3 font-mono text-[10px] text-bone/50">{parseISODate(purchase.purchased_at).toLocaleDateString('es-GT', { day: '2-digit', month: 'short', year: 'numeric' })}</td>
+                  <td className="py-2 pr-3 font-mono text-[11px]">{purchase.document_number}</td>
+                  <td className="py-2 pr-3 text-xs text-bone/60">{purchase.supplier || '—'}</td>
+                  <td className="py-2 pr-3 text-xs text-bone/70">
+                    {purchase.items.map((item) => (
+                      <div key={item.id}>
+                        {item.product_name ?? `#${item.product_id}`} <span className="font-mono text-[10px] text-emerald-300">+{item.quantity}</span>
+                      </div>
+                    ))}
+                  </td>
+                  <td className="py-2 pr-3 font-mono text-[10px] text-emerald-300">+{purchase.units}</td>
+                  <td className="py-2 pr-3 font-mono text-[10px] text-bone/60">{formatMoney(purchase.total_cost_cents)}</td>
+                  <td className="py-2">
+                    {purchase.has_document ? (
+                      <button
+                        type="button"
+                        onClick={() => void downloadDocument(purchase)}
+                        className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-brass hover:underline"
+                      >
+                        <DocumentArrowDownIcon className="h-3.5 w-3.5" />
+                        Ver
+                      </button>
+                    ) : (
+                      <span className="text-xs text-bone/30">—</span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        <LoadMore show={page < lastPage} loading={loadingMore} onClick={() => void load(page + 1)} label="Ver más compras" />
+        </>
       )}
     </Card>
   )
@@ -313,7 +869,6 @@ export function ProductForm({
       image_url: draft.image_url,
       category: draft.category,
       supplier: draft.supplier || null,
-      stock: Number(draft.stock) || 0,
       reorder_point: Number(draft.reorder_point) || 0,
       sort: Number(draft.sort) || 0,
       is_active: draft.is_active,
@@ -345,10 +900,22 @@ export function ProductForm({
         <Field label="SKU" value={draft.sku} onChange={(value) => set({ sku: value })} />
         <Field label="Categoría" value={draft.category} onChange={(value) => set({ category: value })} required />
         <Field label="Proveedor" value={draft.supplier} onChange={(value) => set({ supplier: value })} />
-        <Field label="Precio venta (Q)" type="number" value={draft.price} onChange={(value) => set({ price: value })} min={0} step="0.01" required />
+        <div>
+          <Field label="Precio venta (Q)" type="number" value={draft.price} onChange={(value) => set({ price: value })} min={0} step="0.01" required />
+          {Number(draft.cost) > 0 && Number(draft.price) <= Number(draft.cost) && (
+            <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-red-300">
+              <ExclamationTriangleIcon className="h-3.5 w-3.5 shrink-0" />
+              El precio no cubre el costo (Q{Number(draft.cost).toFixed(2)}). Subilo para no vender con pérdida.
+            </p>
+          )}
+        </div>
         <Field label="Costo (Q)" type="number" value={draft.cost} onChange={(value) => set({ cost: value })} min={0} step="0.01" />
-        <Field label="Stock" type="number" value={draft.stock} onChange={(value) => set({ stock: value })} min={0} required />
-        <Field label="Punto de reorden" type="number" value={draft.reorder_point} onChange={(value) => set({ reorder_point: value })} min={0} />
+        <div className="block">
+          <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.16em] text-bone/40">Stock</span>
+          <p className="border border-bone/10 bg-white/[0.02] px-3 py-2 font-mono text-sm text-bone/70">{initial ? initial.stock : 0}</p>
+          <p className="mt-1 text-[10px] text-bone/35">Solo cambia con Compras (suma) y ventas (descuenta).</p>
+        </div>
+        <Field label="Stock mínimo" type="number" value={draft.reorder_point} onChange={(value) => set({ reorder_point: value })} min={0} hint={'Al llegar a esta cantidad se marca "Stock bajo" para reponer.'} />
         <Field label="Orden" type="number" value={draft.sort} onChange={(value) => set({ sort: value })} min={0} />
         <div className="flex items-end">
           <Toggle label="Visible en la tienda" checked={draft.is_active} onChange={(value) => set({ is_active: value })} />
@@ -371,3 +938,122 @@ export function ProductForm({
 /* ------------------------------------------------------------------ */
 /* Piezas compartidas                                                  */
 /* ------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------ */
+/* Filtros de Compras y Ventas                                         */
+/* ------------------------------------------------------------------ */
+
+/** Por defecto se ve el mes en curso, para no cargar todo el historial de una vez. */
+const monthFilters = (): ShopListFilters => {
+  const today = todayISO()
+  return { date_from: `${today.slice(0, 8)}01`, date_to: today, product_id: '', q: '', payment_method: '' }
+}
+
+/** ¿Hay algo distinto del mes en curso? */
+const hasFilters = (filters: ShopListFilters) => {
+  const base = monthFilters()
+  return (Object.keys(base) as (keyof ShopListFilters)[]).some((key) => (filters[key] ?? '') !== (base[key] ?? ''))
+}
+
+/** Devuelve `value` recién cuando dejó de cambiar `delay` ms (para no consultar en cada tecla). */
+function useDebounced<T>(value: T, delay: number): T {
+  const [debounced, setDebounced] = useState(value)
+  useEffect(() => {
+    const id = window.setTimeout(() => setDebounced(value), delay)
+    return () => window.clearTimeout(id)
+  }, [value, delay])
+  return debounced
+}
+
+function ShopFilters({
+  value,
+  onChange,
+  products,
+  searchPlaceholder,
+  withPayment = false,
+}: {
+  value: ShopListFilters
+  onChange: (value: ShopListFilters) => void
+  products: AdminProduct[]
+  searchPlaceholder: string
+  withPayment?: boolean
+}) {
+  const set = (key: keyof ShopListFilters) => (next: string) => onChange({ ...value, [key]: next })
+  const label = 'mb-1.5 block font-mono text-[9px] uppercase tracking-[0.16em] text-bone/40'
+  const sorted = [...products].sort((a, b) => a.name.localeCompare(b.name, 'es'))
+
+  return (
+    <div className={`mb-4 grid gap-3 sm:grid-cols-2 ${withPayment ? 'lg:grid-cols-6' : 'lg:grid-cols-5'}`}>
+      <label className="block">
+        <span className={label}>Desde</span>
+        <input type="date" value={value.date_from ?? ''} max={value.date_to || undefined} onChange={(e) => set('date_from')(e.target.value)} className="field-light py-1.5 text-xs" />
+      </label>
+      <label className="block">
+        <span className={label}>Hasta</span>
+        <input type="date" value={value.date_to ?? ''} min={value.date_from || undefined} onChange={(e) => set('date_to')(e.target.value)} className="field-light py-1.5 text-xs" />
+      </label>
+      <label className="block">
+        <span className={label}>Producto</span>
+        <select value={value.product_id ?? ''} onChange={(e) => set('product_id')(e.target.value)} className="field-light py-1.5 text-xs">
+          <option value="">Todos</option>
+          {sorted.map((product) => (
+            <option key={product.id} value={product.id}>
+              {product.name}
+              {product.availability === 'archived' ? ' (archivado)' : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+      {withPayment && (
+        <label className="block">
+          <span className={label}>Medio de pago</span>
+          <select value={value.payment_method ?? ''} onChange={(e) => set('payment_method')(e.target.value)} className="field-light py-1.5 text-xs">
+            <option value="">Todos</option>
+            {Object.entries(cashMethodLabels).map(([key, text]) => (
+              <option key={key} value={key}>{text}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label className="block">
+        <span className={label}>Buscar</span>
+        <input type="search" value={value.q ?? ''} onChange={(e) => set('q')(e.target.value)} placeholder={searchPlaceholder} maxLength={100} className="field-light py-1.5 text-xs" />
+      </label>
+      <div className="flex items-end gap-2">
+        <button type="button" onClick={() => onChange(monthFilters())} disabled={!hasFilters(value)} className="btn-outline-light w-full py-1.5 text-[9px] disabled:opacity-40">
+          Este mes
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange({ ...value, date_from: '', date_to: '' })}
+          disabled={!value.date_from && !value.date_to}
+          className="btn-outline-light w-full py-1.5 text-[9px] disabled:opacity-40"
+        >
+          Todo
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function Totals({ items }: { items: [string, string][] }) {
+  return (
+    <div className="mb-5 grid gap-3 sm:grid-cols-3">
+      {items.map(([label, value]) => (
+        <div key={label} className="border border-bone/15 p-4">
+          <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-bone/40">{label}</p>
+          <p className="mt-2 font-display text-2xl font-extrabold">{value}</p>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function LoadMore({ show, loading, onClick, label }: { show: boolean; loading: boolean; onClick: () => void; label: string }) {
+  if (!show) return null
+  return (
+    <button type="button" onClick={onClick} disabled={loading} className="btn-outline-light mt-4 disabled:opacity-40">
+      {loading ? 'Cargando…' : label}
+    </button>
+  )
+}

@@ -26,6 +26,9 @@ class CatalogController extends Controller
                 'cancellation_hours' => (int) config('booking.cancel_hours_before', 2),
                 'same_day_lead_minutes' => (int) config('booking.same_day_lead_minutes', 20),
                 'slot_minutes' => (int) config('loyalty.slot_minutes', 30),
+                // Tienda: encendida desde el admin y con productos visibles.
+                'shop_enabled' => Setting::shopEnabled(),
+                'shop_available' => Setting::shopAvailable(),
             ],
         ]);
     }
@@ -70,9 +73,13 @@ class CatalogController extends Controller
 
     public function products()
     {
-        $products = Product::where('is_active', true)->orderBy('sort')->get();
+        if (! Setting::shopEnabled()) {
+            return response()->json(['data' => [], 'shop_enabled' => false]);
+        }
 
-        return response()->json(['data' => $products->map->toPublicArray()->values()]);
+        $products = Product::visible()->orderBy('sort')->orderBy('name')->get();
+
+        return response()->json(['data' => $products->map->toPublicArray()->values(), 'shop_enabled' => true]);
     }
 
     public function rewards()
