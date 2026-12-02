@@ -88,7 +88,14 @@ class DepositService
     public function refresh(Appointment $appointment): void
     {
         if ($appointment->deposit_status === 'pending' && $appointment->deposit_checkout_id && $this->recurrente->isConfigured()) {
-            if ($this->recurrente->checkoutStatus($appointment->deposit_checkout_id) === 'paid') {
+            try {
+                $status = $this->recurrente->checkoutStatus($appointment->deposit_checkout_id);
+            } catch (\Throwable $e) {
+                // Sin conexión con Recurrente se sigue como no pagado (el webhook igual puede confirmarlo).
+                report($e);
+                $status = null;
+            }
+            if ($status === 'paid') {
                 $this->markPaid($appointment);
             }
         }

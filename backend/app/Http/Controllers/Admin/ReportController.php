@@ -19,7 +19,7 @@ class ReportController extends Controller
             'barber_id' => ['nullable', 'integer', 'exists:barbers,id'],
         ]);
 
-        $query = Appointment::with(['service', 'barber', 'user'])
+        $query = Appointment::with(['service', 'barber', 'user', 'extras'])
             ->orderBy('date')
             ->orderBy('start_time');
 
@@ -32,7 +32,7 @@ class ReportController extends Controller
 
         return response()->streamDownload(function () use ($query) {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['codigo', 'fecha', 'inicio', 'fin', 'estado', 'cliente', 'telefono', 'email', 'servicio', 'barbero', 'precio_q', 'puntos_esperados', 'puntos_acreditados', 'checkin', 'notas', 'usuario_id']);
+            fputcsv($out, ['codigo', 'fecha', 'inicio', 'fin', 'estado', 'cliente', 'telefono', 'email', 'servicio', 'extras', 'barbero', 'precio_q', 'medio_pago', 'comprobante', 'puntos_esperados', 'puntos_acreditados', 'checkin', 'notas', 'usuario_id']);
             $query->chunk(200, function ($rows) use ($out) {
                 foreach ($rows as $a) {
                     fputcsv($out, [
@@ -45,8 +45,11 @@ class ReportController extends Controller
                         $a->customer_phone,
                         $a->customer_email,
                         $a->service?->name,
+                        $a->extras->pluck('name')->implode(' + '),
                         $a->barber?->name,
                         number_format($a->price_cents / 100, 2, '.', ''),
+                        $a->payment_method,
+                        $a->payment_reference,
                         $a->points_expected,
                         $a->points_awarded,
                         $a->checked_in_at?->toDateTimeString(),

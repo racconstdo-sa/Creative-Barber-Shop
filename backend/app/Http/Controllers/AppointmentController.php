@@ -18,6 +18,16 @@ class AppointmentController extends Controller
 {
     public function store(Request $request, SlotService $slots, LoyaltyService $loyalty, NoShowService $noShows)
     {
+        // Reservar en línea pide cuenta: así cada turno queda a nombre de alguien y
+        // el QR del check-in le suma los puntos. El equipo reserva con su propia sesión.
+        $actor = auth('sanctum')->user();
+        if (! $actor) {
+            return response()->json([
+                'message' => 'Para reservar entrá con tu cuenta o creá una. Así tu corte suma puntos.',
+                'code' => 'login_required',
+            ], 401);
+        }
+
         $data = $request->validate([
             'service_id' => ['required', 'integer', 'exists:services,id'],
             'barber_id' => ['required', 'integer', 'exists:barbers,id'],
@@ -31,7 +41,6 @@ class AppointmentController extends Controller
 
         // Faltas reiteradas: la reserva en línea se bloquea y el cliente tiene que
         // escribirnos. El equipo (permiso appointments.manage) puede reservar igual.
-        $actor = auth('sanctum')->user();
         if (! $actor?->hasPermission('appointments.manage')
             && $noShows->isBlocked($actor?->id, $data['customer_phone'])) {
             throw ValidationException::withMessages([
@@ -57,7 +66,11 @@ class AppointmentController extends Controller
         $depositCents = $actor?->hasPermission('appointments.manage') ? 0 : app(\App\Services\DepositService::class)->requiredCents();
         $depositCents = min($depositCents, (int) $service->price_cents);
 
-        $appointment = DB::transaction(function () use ($data, $service, $barber, $start, $end, $pointsExpected, $depositCents) {
+        // Quién suma los puntos: el cliente que reserva para sí mismo o, si reserva alguien del
+        // equipo, la cuenta del cliente con ese correo o teléfono (si no tiene cuenta, nadie).
+        $owner = $actor->isStaff() ? \App\Models\User::clientFor($data['customer_email'] ?? null, $data['customer_phone']) : $actor;
+
+        $appointment = DB::transaction(function () use ($data, $service, $barber, $start, $end, $pointsExpected, $depositCents, $owner) {
             // Bloquear la fila del barbero serializa las reservas de su agenda: dos
             // pedidos simultáneos por el mismo hueco no pueden pasar los dos.
             Barber::whereKey($barber->id)->lockForUpdate()->first();
@@ -77,7 +90,7 @@ class AppointmentController extends Controller
             }
 
             return Appointment::create([
-                'user_id' => auth('sanctum')->id(),
+                'user_id' => $owner?->id,
                 'service_id' => $service->id,
                 'barber_id' => $barber->id,
                 'customer_name' => $data['customer_name'],
@@ -140,6 +153,8 @@ class AppointmentController extends Controller
             'message' => '¡Listo! Tu silla está reservada.',
             'appointment' => $appointment->toPublicArray(),
             'points_to_earn' => $pointsExpected,
+            // Para el equipo: a qué cuenta de cliente quedó vinculado el turno (null = sin cuenta, no suma puntos).
+            'customer_account' => $actor->isStaff() ? ($owner ? ['name' => $owner->name, 'email' => $owner->email] : null) : null,
             // Solo se devuelve a quien acaba de reservar.
             'manage_url' => $appointment->manageUrl(),
             'manage_token' => $appointment->manage_token,

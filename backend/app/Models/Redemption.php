@@ -15,6 +15,8 @@ class Redemption extends Model
         'status',
         'expires_at',
         'used_at',
+        'used_by',
+        'barber_id',
     ];
 
     protected function casts(): array
@@ -47,6 +49,37 @@ class Redemption extends Model
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** Usuario que escaneó el canje. */
+    public function usedBy()
+    {
+        return $this->belongsTo(User::class, 'used_by');
+    }
+
+    /** Barbero que entregó el premio. */
+    public function barber()
+    {
+        return $this->belongsTo(Barber::class);
+    }
+
+    /** Fila para el panel del barbero, Admin › Premios y Caja. */
+    public function toStaffArray(): array
+    {
+        return [
+            'id' => $this->id,
+            'code' => $this->code,
+            'status' => $this->status,
+            'points_spent' => (int) $this->points_spent,
+            'created_at' => $this->created_at?->toIso8601String(),
+            'expires_at' => $this->expires_at?->toDateString(),
+            'used_at' => $this->used_at?->toIso8601String(),
+            'reward_name' => $this->reward?->name,
+            'customer_name' => $this->user?->name,
+            'customer_phone' => $this->user?->phone,
+            'barber_name' => $this->barber?->name,
+            'used_by_name' => $this->usedBy?->name,
+        ];
     }
 
     public function toPublicArray(): array

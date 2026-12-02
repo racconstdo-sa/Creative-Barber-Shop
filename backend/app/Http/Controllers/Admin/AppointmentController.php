@@ -35,7 +35,7 @@ class AppointmentController extends Controller
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
-        $query = Appointment::with(['service', 'barber', 'user'])
+        $query = Appointment::with(['service', 'barber', 'user', 'extras'])
             ->orderByDesc('date')
             ->orderByDesc('start_time');
 
@@ -157,9 +157,11 @@ class AppointmentController extends Controller
                 $locked->barber_id = $barber->id;
                 $locked->date = $date;
                 $locked->start_time = $start;
-                $locked->end_time = $this->slotService->endTime($start, $service->duration_min);
-                $locked->price_cents = $service->price_cents;
-                $locked->points_expected = $this->loyaltyService->pointsFor($service->price_cents);
+                // Los servicios agregados en la silla siguen sumando precio y tiempo.
+                $extras = $locked->extras()->get();
+                $locked->end_time = $this->slotService->endTime($start, $service->duration_min + (int) $extras->sum('duration_min'));
+                $locked->price_cents = $service->price_cents + (int) $extras->sum('price_cents');
+                $locked->points_expected = $this->loyaltyService->pointsFor($locked->price_cents);
             }
 
             if (array_key_exists('notes', $data)) {
@@ -250,6 +252,7 @@ class AppointmentController extends Controller
             'code' => $appointment->code,
             'status' => $appointment->status,
             'auto_closed' => (bool) $appointment->auto_closed,
+            'walk_in' => (bool) $appointment->walk_in,
             'date' => $appointment->date?->toDateString(),
             'start_time' => substr((string) $appointment->start_time, 0, 5),
             'end_time' => substr((string) $appointment->end_time, 0, 5),
@@ -258,6 +261,7 @@ class AppointmentController extends Controller
             'points_expected' => $appointment->points_expected,
             'checked_in_at' => $appointment->checked_in_at?->toIso8601String(),
             'payment_method' => $appointment->payment_method,
+            'payment_reference' => $appointment->payment_reference,
             'paid_cents' => $appointment->paid_cents,
             'tip_cents' => (int) $appointment->tip_cents,
             'paid_at' => $appointment->paid_at?->toIso8601String(),
@@ -270,6 +274,7 @@ class AppointmentController extends Controller
             'service_id' => $appointment->service_id,
             'barber_id' => $appointment->barber_id,
             'service' => $appointment->service?->toPublicArray(),
+            'extras' => $appointment->extras->map(fn ($extra) => $extra->toPublicArray())->values()->all(),
             'barber' => $appointment->barber?->toPublicArray(),
             'user' => $appointment->user ? [
                 'id' => $appointment->user->id,

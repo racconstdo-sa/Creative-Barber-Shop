@@ -1,4 +1,9 @@
 import type {
+  BarberClientLookup,
+  RedemptionFilters,
+  RedemptionsPage,
+  BarberLookup,
+  CheckinAdjust,
   AccountData,
   AdminAppointment,
   AdminAppointmentList,
@@ -212,6 +217,8 @@ export const api = {
       points_to_earn: number
       manage_url: string
       manage_token: string
+      /** Solo cuando reserva el equipo: cuenta de cliente vinculada (null = sin cuenta, no suma puntos). */
+      customer_account?: { name: string; email: string } | null
       deposit?: { amount_cents: number; checkout_url: string; hold_minutes: number }
     }>('/appointments', {
       method: 'POST',
@@ -301,10 +308,45 @@ export const api = {
   agenda: (date?: string) =>
     request<Agenda>(`/barber/agenda${date ? `?date=${date}` : ''}`),
 
-  checkin: (code: string, payment?: { payment_method: PaymentMethod; tip_cents?: number; paid_cents?: number; gift_code?: string }) =>
+  checkin: (
+    code: string,
+    payment: { payment_method: PaymentMethod; payment_reference?: string; tip_cents?: number; paid_cents?: number; gift_code?: string },
+    adjust?: CheckinAdjust,
+  ) =>
     request<{ message: string; points_awarded: number; balance: number | null; appointment: Appointment }>(
       '/barber/checkin',
-      { method: 'POST', body: json({ code, ...(payment ?? {}) }) },
+      { method: 'POST', body: json({ code, ...payment, ...(adjust ?? {}) }) },
+    ),
+
+  /** Turno de hoy para revisar (y ajustar el servicio) antes de validarlo. */
+  barberLookup: (code: string) =>
+    request<BarberLookup>(`/barber/appointments/${encodeURIComponent(code.trim().toUpperCase())}`),
+
+  /** QR de cliente (llega sin cita): datos del cliente y servicios para elegir. */
+  barberClient: (memberCode: string) =>
+    request<BarberClientLookup>(`/barber/clients/${encodeURIComponent(memberCode.trim().toUpperCase())}`),
+
+  /** Registrar el servicio hecho sin cita: queda completado y suma los puntos. */
+  walkIn: (payload: {
+    member_code: string
+    service_id: number
+    extra_service_ids?: number[]
+    barber_id?: number
+    payment_method: PaymentMethod
+    payment_reference?: string
+    tip_cents?: number
+    gift_code?: string
+  }) =>
+    request<{ message: string; points_awarded: number; balance: number | null; appointment: Appointment }>('/barber/walk-in', {
+      method: 'POST',
+      body: json(payload),
+    }),
+
+  /** Ya validado hoy: agregar servicios y sumar los puntos de diferencia. */
+  barberAddExtras: (code: string, extraServiceIds: number[]) =>
+    request<{ message: string; points_added: number; balance: number | null; appointment: Appointment }>(
+      `/barber/appointments/${encodeURIComponent(code.trim().toUpperCase())}/extras`,
+      { method: 'POST', body: json({ extra_service_ids: extraServiceIds }) },
     ),
 
   barberRedeem: (code: string) =>
@@ -405,6 +447,14 @@ export const api = {
       request<{ message: string }>(`/admin/gallery/${id}`, { method: 'DELETE' }),
 
     rewards: () => request<{ data: AdminReward[] }>('/admin/rewards'),
+    redemptions: (filters: RedemptionFilters = {}) => {
+      const params = new URLSearchParams()
+      Object.entries(filters).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && String(value).trim() !== '') params.set(key, String(value).trim())
+      })
+      const qs = params.toString()
+      return request<RedemptionsPage>(`/admin/redemptions${qs ? `?${qs}` : ''}`)
+    },
     createReward: (payload: Partial<AdminReward>) =>
       request<{ message: string; data: AdminReward }>('/admin/rewards', {
         method: 'POST',
@@ -455,7 +505,7 @@ export const api = {
       request<CashSummary>(`/admin/cash?date=${params.date}${params.barber_id ? `&barber_id=${params.barber_id}` : ''}`),
     closeCash: (payload: { date: string; counted_cash_cents: number; barber_id?: number | null; notes?: string }) =>
       request<{ message: string; closing: CashClosing }>('/admin/cash/close', { method: 'POST', body: json(payload) }),
-    payAppointment: (id: number, payload: { payment_method: PaymentMethod; paid_cents?: number; tip_cents?: number; gift_code?: string }) =>
+    payAppointment: (id: number, payload: { payment_method: PaymentMethod; payment_reference?: string; paid_cents?: number; tip_cents?: number; gift_code?: string }) =>
       request<{ message: string; appointment: { id: number; payment_method: PaymentMethod; paid_cents: number; tip_cents: number; paid_at: string } }>(
         `/admin/appointments/${id}/payment`,
         { method: 'PUT', body: json(payload) },

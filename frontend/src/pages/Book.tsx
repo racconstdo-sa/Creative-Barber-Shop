@@ -8,6 +8,7 @@ import { durationLabel, formatLongDate, formatMoney, formatShortDate, weekdaySho
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { Reveal } from '../components/Reveal'
+import { AuthForm } from '../components/AuthForm'
 import { AddToCalendar } from '../components/AddToCalendar'
 import type { Appointment, Barber, Service, SlotDay } from '../types'
 import { useSettings } from '../context/SettingsContext'
@@ -38,7 +39,7 @@ export function Book() {
   const [form, setForm] = useState({ customer_name: '', customer_phone: '', customer_email: '', notes: '' })
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [result, setResult] = useState<{ appointment: Appointment; points: number; manageToken: string } | null>(null)
+  const [result, setResult] = useState<BookingResult | null>(null)
   const preselected = useRef(false)
 
   useEffect(() => {
@@ -110,14 +111,15 @@ export function Book() {
   }, [service, barber, date])
 
   useEffect(() => {
-    if (!user) return
+    // El equipo reserva para un cliente: no se completan los datos con los de su propia cuenta.
+    if (!user || isStaff) return
     setForm((current) => ({
       customer_name: current.customer_name || user.name,
       customer_phone: current.customer_phone || user.phone || '',
       customer_email: current.customer_email || user.email,
       notes: current.notes,
     }))
-  }, [user])
+  }, [user, isStaff])
 
   const canGo = useMemo(
     () => [
@@ -168,7 +170,12 @@ export function Book() {
         return
       }
 
-      setResult({ appointment: data.appointment, points: data.points_to_earn, manageToken: data.manage_token })
+      setResult({
+        appointment: data.appointment,
+        points: data.points_to_earn,
+        manageToken: data.manage_token,
+        staff: isStaff ? { account: data.customer_account ?? null } : undefined,
+      })
       toast('¡Reserva confirmada!')
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (cause) {
@@ -196,7 +203,7 @@ export function Book() {
             </span>
           </h1>
           <p className="mt-4 max-w-xl text-sm leading-relaxed text-bone/60">
-            Cuatro pasos y quedás agendado. Si tenés cuenta, el corte suma puntos automáticamente al
+            Cuatro pasos y quedás agendado. Reservás con tu cuenta y el corte suma puntos automáticamente al
             escanear tu QR.
           </p>
         </div>
@@ -441,7 +448,24 @@ export function Book() {
                   </button>
                 </div>
 
+                {!user ? (
+                  // Reservar pide cuenta: así el turno queda a tu nombre y el QR te suma puntos.
+                  // El horario elegido se mantiene mientras entrás o te registrás.
+                  <div className="mt-6 space-y-4">
+                    <div className="border border-brass/50 bg-brass/10 p-4 text-sm leading-relaxed text-ink/70">
+                      <strong>Entrá o creá tu cuenta para confirmar.</strong> Tu turno queda guardado a tu nombre, ves
+                      tu QR en Mi cuenta y cada corte suma puntos. Tu horario sigue elegido.
+                    </div>
+                    <AuthForm />
+                  </div>
+                ) : (
                 <form onSubmit={submit} className="mt-6 space-y-4">
+                  {isStaff && (
+                    <div className="border border-brass/50 bg-brass/10 p-4 text-sm leading-relaxed text-ink/70">
+                      <strong>Reservás para un cliente.</strong> Escribí el correo o el teléfono de su cuenta: así el turno
+                      aparece en su Mi cuenta y los puntos se le suman a él. Si no tiene cuenta, el turno no suma puntos.
+                    </div>
+                  )}
                   <div className="grid gap-4 sm:grid-cols-2">
                     <label className="block">
                       <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.16em] text-ink/50">
@@ -495,16 +519,6 @@ export function Book() {
                     />
                   </label>
 
-                  {!user && (
-                    <div className="border border-brass/50 bg-brass/10 p-4 text-sm leading-relaxed text-ink/70">
-                      ¿Querés sumar puntos por este corte?{' '}
-                      <Link to="/cuenta" className="font-medium underline underline-offset-4">
-                        Entrá o creá tu cuenta
-                      </Link>{' '}
-                      antes de reservar. Si no, igual te guardamos el turno.
-                    </div>
-                  )}
-
                   {error && <p className="border border-red-900/20 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
 
                   {depositCents > 0 && (
@@ -524,6 +538,7 @@ export function Book() {
                     {site.cancellationHours} horas antes.
                   </p>
                 </form>
+                )}
               </Reveal>
             )}
           </div>
@@ -589,8 +604,16 @@ function SummaryLine({ label, value, detail }: { label: string; value?: string; 
   )
 }
 
-function Success({ result }: { result: { appointment: Appointment; points: number; manageToken: string } }) {
-  const { appointment, points, manageToken } = result
+type BookingResult = {
+  appointment: Appointment
+  points: number
+  manageToken: string
+  /** Solo si reservó alguien del equipo: a qué cuenta de cliente quedó vinculado. */
+  staff?: { account: { name: string; email: string } | null }
+}
+
+function Success({ result }: { result: BookingResult }) {
+  const { appointment, points, manageToken, staff } = result
   const { site } = useSettings()
   const waMessage = `Hola ${site.name}, confirmo mi turno ${appointment.code} el ${formatLongDate(appointment.date)} a las ${appointment.start_time}.`
 
@@ -645,13 +668,29 @@ function Success({ result }: { result: { appointment: Appointment; points: numbe
               </div>
             </dl>
 
-            <div className="mt-6 border border-brass/40 bg-brass/10 p-4 text-sm leading-relaxed text-ink/70">
-              Guardá el código. Cuando termines el corte, mostrale el QR desde{' '}
-              <Link to="/cuenta" className="font-medium underline underline-offset-4">
-                Mi cuenta
-              </Link>{' '}
-              y se acreditan <strong>{points} puntos</strong>.
-            </div>
+            {staff ? (
+              <div className="mt-6 border border-brass/40 bg-brass/10 p-4 text-sm leading-relaxed text-ink/70">
+                {staff.account ? (
+                  <>
+                    Turno vinculado a la cuenta de <strong>{staff.account.name}</strong> ({staff.account.email}). Lo ve en
+                    su Mi cuenta y al validar el QR se le acreditan <strong>{points} puntos</strong>.
+                  </>
+                ) : (
+                  <>
+                    No encontramos una cuenta de cliente con ese correo o teléfono: el turno <strong>no suma puntos</strong>.
+                    Si el cliente se registra con ese teléfono o correo antes del corte, se le acreditan al validar.
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="mt-6 border border-brass/40 bg-brass/10 p-4 text-sm leading-relaxed text-ink/70">
+                Guardá el código. Cuando termines el corte, mostrale el QR desde{' '}
+                <Link to="/cuenta" className="font-medium underline underline-offset-4">
+                  Mi cuenta
+                </Link>{' '}
+                y se acreditan <strong>{points} puntos</strong>.
+              </div>
+            )}
 
             <div className="mt-6 space-y-3 border border-ink/10 p-4">
               <AddToCalendar appointment={appointment} manageToken={manageToken} />

@@ -73,6 +73,23 @@ docker compose exec api php artisan migrate:fresh --seed
 
 ---
 
+## Probar desde el celular (https en la red local)
+
+La cámara del escáner QR solo funciona en `https`. Para probar con celulares en el mismo Wi-Fi:
+
+```bash
+IP=192.168.0.10   # cambiala por la IP de tu compu en la red (ip addr / ipconfig)
+cd frontend && mkdir -p .certs && openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+  -keyout .certs/dev.key -out .certs/dev.crt -subj "/CN=Creative Barber Shop (desarrollo)" \
+  -addext "subjectAltName=IP:$IP,DNS:localhost,IP:127.0.0.1" && cd ..
+```
+
+En el `.env` de la raíz y en `backend/.env`: `APP_URL=https://$IP:5175` y `FRONTEND_URL=https://$IP:5175`;
+en el `.env` de la raíz además `VITE_API_URL=/api` (Vite reenvía `/api` y `/storage` a Laravel).
+Después `docker compose up -d && docker restart cbs-api cbs-web` y abrí `https://$IP:5175` en el celular.
+El certificado es propio, así que el navegador avisa la primera vez: *Avanzado → Continuar*.
+`frontend/.certs` y los `.env` no se suben al repo.
+
 ## Funcionalidades
 
 ### Sitio público
@@ -84,7 +101,7 @@ docker compose exec api php artisan migrate:fresh --seed
 - Flujo: servicio → barbero → fecha/hora → datos.
 - Calendario y slots calculados en servidor según horario, duración y disponibilidad.
 - Validación de colisión en transacción con bloqueo (`lockForUpdate`).
-- Invitados pueden reservar; con sesión el turno queda asociado a la cuenta.
+- Reservar en línea pide cuenta (entrar o registrarse en el último paso, sin perder el horario elegido): el turno queda a nombre del cliente y el QR del check-in le suma los puntos. Sin sesión, `POST /api/appointments` responde 401 `login_required`.
 - Confirmación con código `CN-XXXXXX` y QR; políticas configurables (cancelación/reprogramación, lead time, slot).
 
 ### Puntos y QR
@@ -394,7 +411,7 @@ Los teléfonos se normalizan a formato internacional (8 dígitos → `502…`; c
 - **Avisos al barbero:** su cuenta vinculada recibe WhatsApp/correo cuando le reservan, cancelan o
   mueven un turno (no si el cambio lo hizo él). Se apaga desde `/panel`.
 
-## Turnos sin cuenta, calendario y repetir
+## Enlace privado del turno, calendario y repetir
 
 - Cada turno tiene un enlace privado `/turno/{token}` (llega en la confirmación): ver el turno,
   **cancelarlo** según la política de horas, su QR y **agregarlo al calendario** (Google o `.ics` para

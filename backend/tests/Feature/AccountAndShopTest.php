@@ -242,7 +242,7 @@ class AccountAndShopTest extends TestCase
         $barber = Barber::where('slug', 'diego-marroquin')->firstOrFail();
         $barber->update(['work_days' => [0, 1, 2, 3, 4, 5, 6]]);
 
-        $this->postJson('/api/appointments', [
+        $this->bookAppointment([
             'service_id' => $service->id,
             'barber_id' => $barber->id,
             'date' => Carbon::tomorrow()->toDateString(),

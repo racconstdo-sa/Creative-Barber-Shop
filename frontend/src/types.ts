@@ -66,6 +66,8 @@ export type Appointment = {
   points_awarded: number
   checked_in_at: string | null
   payment_method?: PaymentMethod | null
+  /** N.º de comprobante (tarjeta o transferencia). */
+  payment_reference?: string | null
   paid_cents?: number | null
   tip_cents?: number
   paid_at?: string | null
@@ -75,8 +77,37 @@ export type Appointment = {
   customer_phone?: string
   notes?: string | null
   service: Service
+  /** Registrado sin cita con el QR del cliente. */
+  walk_in?: boolean
+  /** Servicios agregados en la silla; price_cents ya los incluye. */
+  extras?: AppointmentExtra[]
   barber: Barber
 }
+
+export type AppointmentExtra = { id: number; service_id: number | null; name: string; price_cents: number; duration_min: number }
+
+/** Lo que ve el barbero al escanear, antes de validar. */
+export type BarberLookup = {
+  appointment: Appointment & { points_expected?: number }
+  customer_has_account: boolean
+  /** checkin: se puede validar (y ajustar); add_extras: ya validado hoy, se pueden agregar servicios. */
+  action: 'checkin' | 'add_extras'
+  points_per_quetzal: number
+  next_appointment: { start_time: string; customer_name: string } | null
+  services: { id: number; name: string; price_cents: number; duration_min: number }[]
+}
+
+/** QR de cliente escaneado en el panel (llega sin cita). */
+export type BarberClientLookup = {
+  client: { name: string; phone: string | null; member_code: string; points: number }
+  today_appointment: { code: string; start_time: string; service: string | null; barber: string | null } | null
+  points_per_quetzal: number
+  services: BarberLookup['services']
+  /** Solo para administración sin barbero propio: elegir quién lo atendió. */
+  barbers: { id: number; name: string }[]
+}
+
+export type CheckinAdjust = { service_id?: number; extra_service_ids?: number[] }
 
 /** Medios que entran a la caja ese día. */
 export type CashMethod = 'cash' | 'card' | 'transfer'
@@ -90,6 +121,37 @@ export type Redemption = {
   expires_at: string | null
   used_at: string | null
   reward: Pick<Reward, 'id' | 'name' | 'description'>
+}
+
+/** Canje visto por el equipo: quién canjeó, qué premio, cuándo se entregó y quién lo aplicó. */
+export type StaffRedemption = {
+  id: number
+  code: string
+  status: Redemption['status']
+  points_spent: number
+  created_at: string | null
+  expires_at: string | null
+  used_at: string | null
+  reward_name: string | null
+  customer_name: string | null
+  customer_phone: string | null
+  barber_name: string | null
+  used_by_name: string | null
+}
+
+export type RedemptionFilters = {
+  date_from?: string
+  date_to?: string
+  status?: Redemption['status'] | ''
+  barber_id?: number | ''
+  q?: string
+  page?: number
+}
+
+export type RedemptionsPage = {
+  data: StaffRedemption[]
+  meta: { current_page: number; last_page: number; total: number }
+  summary: { redemptions: number; points: number; used: number; pending: number }
 }
 
 export type Transaction = {
@@ -118,6 +180,8 @@ export type User = {
 export type AccountData = {
   user: User
   balance: number
+  /** QR fijo del cliente (identificación): sirve si llega sin cita. Null para cuentas del equipo. */
+  member_code?: string | null
   upcoming: Appointment[]
   history: Appointment[]
   transactions: Transaction[]
@@ -178,6 +242,8 @@ export type Agenda = {
   date: string
   barber: { id: number; name: string; slug: string } | null
   appointments: (Appointment & { customer_no_shows?: number })[]
+  /** Canjes aplicados ese día (los del barbero). */
+  redemptions?: StaffRedemption[]
   summary: {
     total: number
     completed: number
@@ -653,6 +719,8 @@ export type CashSummary = {
   barbers: CashBarberRow[]
   unpaid: { id: number; code: string; start_time: string; customer_name: string; barber_name: string | null; service_name: string | null; price_cents: number }[]
   orders: { code: string; customer_name: string; total_cents: number; payment_method: PaymentMethod | null }[]
+  /** Premios entregados con puntos ese día. */
+  redemptions?: StaffRedemption[]
   closings: CashClosing[]
 }
 

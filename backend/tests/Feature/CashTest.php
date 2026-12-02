@@ -38,7 +38,7 @@ class CashTest extends TestCase
 
     private function bookToday(string $time): Appointment
     {
-        $code = $this->postJson('/api/appointments', [
+        $code = $this->bookAppointment([
             'service_id' => $this->corte->id,
             'barber_id' => $this->diego->id,
             'date' => Carbon::today()->toDateString(),
@@ -58,8 +58,11 @@ class CashTest extends TestCase
         $this->postJson('/api/barber/checkin', [
             'code' => $appointment->code,
             'payment_method' => 'card',
+            'payment_reference' => 'AUT-778899',
             'tip_cents' => 2000,
-        ])->assertOk()->assertJsonPath('appointment.payment_method', 'card');
+        ])->assertOk()
+            ->assertJsonPath('appointment.payment_method', 'card')
+            ->assertJsonPath('appointment.payment_reference', 'AUT-778899');
 
         $appointment->refresh();
         $this->assertSame($this->corte->price_cents, $appointment->paid_cents);

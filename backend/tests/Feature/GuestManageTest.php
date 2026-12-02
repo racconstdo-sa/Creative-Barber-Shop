@@ -30,7 +30,7 @@ class GuestManageTest extends TestCase
 
     private function book(string $date, string $time = '10:00'): array
     {
-        return $this->postJson('/api/appointments', [
+        return $this->bookAppointment([
             'service_id' => Service::where('slug', 'corte-clasico')->value('id'),
             'barber_id' => Barber::where('slug', 'diego-marroquin')->value('id'),
             'date' => $date,

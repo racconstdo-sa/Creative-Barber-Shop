@@ -35,7 +35,22 @@ class LoyaltyService
         return (int) DB::transaction(function () use ($appointment) {
             $locked = Appointment::whereKey($appointment->getKey())->lockForUpdate()->first();
 
-            if (! $locked || ! $locked->user_id || $locked->points_awarded > 0) {
+            if (! $locked || $locked->points_awarded > 0) {
+                return 0;
+            }
+
+            // Turno sin cuenta, o cargado a nombre de alguien del equipo (reservas viejas): se busca
+            // la cuenta del cliente por correo o teléfono, así se registre después de reservar.
+            $owner = $locked->user_id ? User::find($locked->user_id) : null;
+            if (! $owner || $owner->isStaff()) {
+                $client = User::clientFor($locked->customer_email, $locked->customer_phone);
+                if ($client || $owner) {
+                    $locked->forceFill(['user_id' => $client?->id])->save();
+                    $appointment->setAttribute('user_id', $client?->id)->unsetRelation('user');
+                }
+            }
+
+            if (! $locked->user_id) {
                 return 0;
             }
 

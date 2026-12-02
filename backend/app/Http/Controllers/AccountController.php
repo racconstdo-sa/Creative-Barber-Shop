@@ -46,6 +46,8 @@ class AccountController extends Controller
         return response()->json([
             'user' => $user->toPublicArray(),
             'balance' => $user->pointsBalance(),
+            // QR fijo del cliente: lo escanea el barbero si llega sin cita.
+            'member_code' => $user->ensureMemberCode(),
             // El dueño de la cuenta recibe el enlace privado (calendario, cancelar sin sesión).
             'upcoming' => $upcoming->map(fn (Appointment $a) => $a->toPublicArray() + ['manage_token' => $a->manage_token])->values(),
             'history' => $history->take(12)->map->toPublicArray()->values(),

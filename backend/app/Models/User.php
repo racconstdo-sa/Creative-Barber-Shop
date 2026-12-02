@@ -48,6 +48,44 @@ class User extends Authenticatable implements MustVerifyEmail
         ];
     }
 
+    protected static function booted(): void
+    {
+        // Cada cliente nace con su QR de identificación.
+        static::creating(function (self $user) {
+            if (($user->role ?? self::ROLE_CLIENT) === self::ROLE_CLIENT && blank($user->member_code)) {
+                $user->member_code = self::newMemberCode();
+            }
+        });
+    }
+
+    /** Código del QR de cliente: PREFIJO-C-XXXXXXXX (sin 0/O/1/I para que se pueda dictar). */
+    public static function newMemberCode(): string
+    {
+        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        do {
+            $random = '';
+            for ($i = 0; $i < 8; $i++) {
+                $random .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+            }
+            $code = Setting::codePrefix().'-C-'.$random;
+        } while (self::where('member_code', $code)->exists());
+
+        return $code;
+    }
+
+    /** QR de cliente (lo genera si faltaba, p. ej. una cuenta que pasó a ser de cliente). Null para el equipo. */
+    public function ensureMemberCode(): ?string
+    {
+        if ($this->isStaff()) {
+            return null;
+        }
+        if (blank($this->member_code)) {
+            $this->forceFill(['member_code' => self::newMemberCode()])->save();
+        }
+
+        return $this->member_code;
+    }
+
     public function barber()
     {
         return $this->belongsTo(Barber::class);
@@ -76,6 +114,38 @@ class User extends Authenticatable implements MustVerifyEmail
     public function pointsBalance(): int
     {
         return (int) $this->loyaltyTransactions()->sum('points');
+    }
+
+    /**
+     * Cuenta de cliente que corresponde a los datos de un turno: primero por correo y, si no,
+     * por teléfono (últimos 8 dígitos). Si el teléfono coincide con más de una cuenta no se
+     * adivina: devuelve null. Solo cuentas de cliente (nunca del equipo).
+     */
+    public static function clientFor(?string $email, ?string $phone): ?self
+    {
+        $email = mb_strtolower(trim((string) $email));
+        if ($email !== '') {
+            $byEmail = self::where('role', self::ROLE_CLIENT)->whereRaw('LOWER(email) = ?', [$email])->first();
+            if ($byEmail) {
+                return $byEmail;
+            }
+        }
+
+        $key = Appointment::phoneKey($phone);
+        if ($key === null || strlen($key) < 8) {
+            return null;
+        }
+        $matches = self::where('role', self::ROLE_CLIENT)
+            ->where('phone', 'like', '%'.substr($key, -4).'%')
+            ->get()
+            ->filter(fn (self $user) => Appointment::phoneKey($user->phone) === $key);
+
+        return $matches->count() === 1 ? $matches->first() : null;
+    }
+
+    public function isStaff(): bool
+    {
+        return $this->role !== self::ROLE_CLIENT;
     }
 
     public function isBarber(): bool

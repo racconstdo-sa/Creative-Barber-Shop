@@ -60,7 +60,7 @@ class WaitlistTest extends TestCase
 
     public function test_cancellation_notifies_matching_waitlist_entries(): void
     {
-        $code = $this->postJson('/api/appointments', [
+        $code = $this->bookAppointment([
             'service_id' => $this->corte->id, 'barber_id' => $this->diego->id, 'date' => $this->tomorrow(),
             'start_time' => '10:00', 'customer_name' => 'Ana', 'customer_phone' => '5555 1234',
         ])->assertCreated()->json('appointment.code');
@@ -91,7 +91,7 @@ class WaitlistTest extends TestCase
         // Sin nada liberado no hay aviso.
         $this->assertSame(0, NotificationLog::where('type', 'waitlist.slot_available')->count());
 
-        $code = $this->postJson('/api/appointments', [
+        $code = $this->bookAppointment([
             'service_id' => $this->corte->id, 'barber_id' => $this->diego->id, 'date' => $this->tomorrow(),
             'start_time' => '10:00', 'customer_name' => 'Ana', 'customer_phone' => '5555 1234',
         ])->assertCreated()->json('appointment.code');
