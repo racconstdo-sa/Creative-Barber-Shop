@@ -24,6 +24,16 @@ echo "→ Construyendo imágenes..."
 echo "→ Levantando servicios (las migraciones corren solas en el contenedor app)..."
 "${COMPOSE[@]}" up -d --remove-orphans
 
+# El Caddyfile se monta como archivo suelto: git lo reemplaza por uno nuevo y el
+# contenedor sigue viendo el anterior. Si cambió, se reinicia Caddy para que lo tome
+# (los certificados viven en un volumen, no se vuelven a pedir).
+if "${COMPOSE[@]}" ps --status running --services 2>/dev/null | grep -qx caddy; then
+  if ! "${COMPOSE[@]}" exec -T caddy cat /etc/caddy/Caddyfile | cmp -s - deploy/Caddyfile; then
+    echo "→ El Caddyfile cambió: reiniciando Caddy..."
+    "${COMPOSE[@]}" restart caddy
+  fi
+fi
+
 echo "→ Esperando que la app responda..."
 ok=0
 for _ in $(seq 1 60); do
