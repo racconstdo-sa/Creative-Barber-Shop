@@ -5,6 +5,7 @@ import { useAsync } from '../lib/useAsync'
 import { SitePageHero } from '../components/PageHero'
 import { GiftCardBalance } from '../components/GiftCardBalance'
 import { useSettings } from '../context/SettingsContext'
+import { useCart } from '../context/CartContext'
 import { fillTokens } from '../data/site'
 import { ProductCard } from '../components/ProductCard'
 import { Reveal } from '../components/Reveal'
@@ -18,6 +19,7 @@ const filters = [
 export function Shop() {
   const { site, loading: settingsLoading } = useSettings()
   const { data, loading, error } = useAsync(() => api.products())
+  const { count, openCart } = useCart()
   const [filter, setFilter] = useState('todo')
 
   const products = data?.data ?? []
@@ -29,9 +31,9 @@ export function Shop() {
     <>
       <SitePageHero page="shop">
         {!closed && (
-          <Link to="/carrito" className="btn-brass">
-            Ver mi carrito
-          </Link>
+          <button type="button" onClick={openCart} className="btn-brass">
+            Ver mi carrito{count > 0 ? ` (${count})` : ''}
+          </button>
         )}
       </SitePageHero>
 

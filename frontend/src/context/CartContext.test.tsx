@@ -22,6 +22,25 @@ describe('carrito', () => {
     expect(result.current.totalCents).toBe(32500)
   })
 
+  it('un producto nuevo tampoco supera el stock, y uno agotado no entra', () => {
+    const { result } = renderHook(() => useCart(), { wrapper })
+
+    act(() => result.current.add(product(3, 1000, 2), 5))
+    act(() => result.current.add(product(4, 1000, 0)))
+
+    expect(result.current.lines).toHaveLength(1)
+    expect(result.current.lines[0].quantity).toBe(2)
+  })
+
+  it('abre y cierra el carrito lateral', () => {
+    const { result } = renderHook(() => useCart(), { wrapper })
+    expect(result.current.isOpen).toBe(false)
+    act(() => result.current.openCart())
+    expect(result.current.isOpen).toBe(true)
+    act(() => result.current.closeCart())
+    expect(result.current.isOpen).toBe(false)
+  })
+
   it('persiste en el navegador y se puede vaciar', () => {
     const first = renderHook(() => useCart(), { wrapper })
     act(() => first.result.current.add(product(7, 1000)))

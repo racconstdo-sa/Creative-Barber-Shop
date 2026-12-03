@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
 import { useSettings } from '../context/SettingsContext'
 import { Logo } from './Logo'
+import { CartDrawer } from './CartDrawer'
 import { waLink } from '../data/site'
 
 const navItems = [
@@ -20,13 +21,14 @@ export function Layout() {
         <Outlet />
       </main>
       <Footer />
+      <CartDrawer />
     </div>
   )
 }
 
 function Header() {
   const { pathname } = useLocation()
-  const { count } = useCart()
+  const { count, isOpen: cartOpen, openCart } = useCart()
   const { site } = useSettings()
   const [scrolled, setScrolled] = useState(false)
   const [open, setOpen] = useState(false)
@@ -52,11 +54,12 @@ function Header() {
   }, [pathname])
 
   useEffect(() => {
-    document.body.style.overflow = open ? 'hidden' : ''
+    // Menú móvil o carrito lateral abiertos: la página de fondo no se desplaza.
+    document.body.style.overflow = open || cartOpen ? 'hidden' : ''
     return () => {
       document.body.style.overflow = ''
     }
-  }, [open])
+  }, [open, cartOpen])
 
   return (
     <>
@@ -97,10 +100,12 @@ function Header() {
 
           <div className="flex items-center gap-2 sm:gap-4">
             {showCart && (
-              <Link
-                to="/carrito"
+              <button
+                type="button"
+                onClick={openCart}
                 className="relative inline-flex h-10 w-10 items-center justify-center transition-opacity hover:opacity-60"
-                aria-label="Carrito"
+                aria-label={count > 0 ? `Abrir carrito (${count} ${count === 1 ? 'producto' : 'productos'})` : 'Abrir carrito'}
+                aria-haspopup="dialog"
               >
                 <BagIcon />
                 {count > 0 && (
@@ -108,7 +113,7 @@ function Header() {
                     {count}
                   </span>
                 )}
-              </Link>
+              </button>
             )}
 
             <Link
@@ -159,7 +164,7 @@ function Header() {
           </div>
 
           <nav className="mt-14 flex flex-col">
-            {[...links, { label: 'Contacto', to: '/contacto' }, { label: 'Mi cuenta', to: '/cuenta' }, ...(showCart ? [{ label: 'Carrito', to: '/carrito' }] : [])].map(
+            {[...links, { label: 'Contacto', to: '/contacto' }, { label: 'Mi cuenta', to: '/cuenta' }].map(
               (item, index) => (
                 <Link
                   key={item.to}
@@ -172,6 +177,21 @@ function Header() {
                   </span>
                 </Link>
               ),
+            )}
+            {showCart && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false)
+                  openCart()
+                }}
+                className="group flex items-baseline gap-4 border-b border-bone/12 py-4 text-left"
+              >
+                <span className="font-mono text-[10px] text-brass">0{links.length + 3}</span>
+                <span className="font-display text-3xl font-semibold tracking-tight transition-transform duration-300 group-hover:translate-x-2">
+                  Carrito{count > 0 ? ` (${count})` : ''}
+                </span>
+              </button>
             )}
           </nav>
 
