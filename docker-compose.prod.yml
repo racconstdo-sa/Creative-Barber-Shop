@@ -8,6 +8,7 @@
 #   web        Nginx: el sitio estático y /api, /storage hacia Laravel
 #   app        Laravel en PHP-FPM (migra y cachea la configuración al arrancar)
 #   worker     cola de envíos (correo, WhatsApp)
+#   whatsapp   sesión de WhatsApp (QR) y envío espaciado de mensajes
 #   scheduler  tareas programadas (recordatorios, cierres, copias de seguridad)
 #   db         MySQL (sin puerto publicado: solo accesible dentro de la red)
 #   caddy      opcional (--profile https): HTTPS automático con Let's Encrypt
@@ -59,16 +60,10 @@ x-api: &api
     MAIL_SCHEME: ${MAIL_SCHEME:-}
     MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
     MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Creative Barber Shop}
-    WHATSAPP_PROVIDER: ${WHATSAPP_PROVIDER:-}
-    WHATSAPP_DEFAULT_COUNTRY: ${WHATSAPP_DEFAULT_COUNTRY:-502}
-    WHATSAPP_WEBHOOK_URL: ${WHATSAPP_WEBHOOK_URL:-}
+    # WhatsApp: servicio "whatsapp"; el número se vincula con QR en Admin › Notificaciones.
+    WHATSAPP_SERVICE_URL: http://whatsapp:3000
     WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
-    WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
-    WHATSAPP_TEMPLATE: ${WHATSAPP_TEMPLATE:-}
-    WHATSAPP_TEMPLATE_LANG: ${WHATSAPP_TEMPLATE_LANG:-es}
-    TWILIO_SID: ${TWILIO_SID:-}
-    TWILIO_TOKEN: ${TWILIO_TOKEN:-}
-    TWILIO_WHATSAPP_FROM: ${TWILIO_WHATSAPP_FROM:-}
+    WHATSAPP_DEFAULT_COUNTRY: ${WHATSAPP_DEFAULT_COUNTRY:-502}
     BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
     RECURRENTE_SECRET_KEY: ${RECURRENTE_SECRET_KEY:-}
     RECURRENTE_WEBHOOK_SECRET: ${RECURRENTE_WEBHOOK_SECRET:-}
@@ -118,6 +113,23 @@ services:
     depends_on:
       - app
 
+  # WhatsApp (whatsapp-web.js), sin puerto publicado. Avisa a la API a través de web.
+  whatsapp:
+    build:
+      context: ./whatsapp
+    image: creative-barber-shop/whatsapp:prod
+    restart: unless-stopped
+    environment:
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+      WEBHOOK_URL: http://web/api/whatsapp/events
+      WA_MIN_DELAY_SECONDS: ${WA_MIN_DELAY_SECONDS:-20}
+      WA_MAX_DELAY_SECONDS: ${WA_MAX_DELAY_SECONDS:-45}
+      WA_MAX_PER_HOUR: ${WA_MAX_PER_HOUR:-40}
+      WA_MAX_PER_DAY: ${WA_MAX_PER_DAY:-250}
+    volumes:
+      - whatsapp_data:/data
+    shm_size: 512mb
+
   web:
     build:
       context: ./frontend
@@ -155,5 +167,6 @@ services:
 volumes:
   db_data:
   storage:
+  whatsapp_data:
   caddy_data:
   caddy_config:

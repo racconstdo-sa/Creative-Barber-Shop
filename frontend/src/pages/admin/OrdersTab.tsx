@@ -6,6 +6,7 @@ import { api, ApiError } from '../../lib/api'
 import { cashMethodLabels, formatDateTime, formatMoney, paymentLabels, statusLabel } from '../../lib/format'
 import type { AdminOrder, CashMethod } from '../../types'
 import { EmptyState, LoadingRows, SectionHeader } from './ui'
+import { formatPhone } from '../../lib/phone'
 
 export const orderStatuses = ['pending', 'ready', 'delivered', 'cancelled'] as const
 
@@ -111,7 +112,7 @@ export function OrdersTab() {
                   <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-bone/35">{order.code}</p>
                   <p className="mt-1 font-display text-lg font-semibold">{order.customer_name}</p>
                   <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-bone/35">
-                    {order.customer_phone} · {formatMoney(order.total_cents)}{order.discount_cents ? ` (desc. ${formatMoney(order.discount_cents)}${order.coupon_code ? ` ${order.coupon_code}` : ""})` : ""}
+                    {formatPhone(order.customer_phone)} · {formatMoney(order.total_cents)}{order.discount_cents ? ` (desc. ${formatMoney(order.discount_cents)}${order.coupon_code ? ` ${order.coupon_code}` : ""})` : ""}
                   </p>
                   <p className="mt-1 text-[11px] text-bone/35">
                     {order.created_at ? formatDateTime(order.created_at) : ''}

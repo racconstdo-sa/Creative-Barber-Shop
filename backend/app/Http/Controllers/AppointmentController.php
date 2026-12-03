@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\MessageTemplates;
+use App\Rules\GuatemalaPhone;
 use App\Models\Appointment;
 use App\Models\Barber;
 use App\Models\Service;
@@ -34,7 +36,7 @@ class AppointmentController extends Controller
             'date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today', 'before_or_equal:+1 year'],
             'start_time' => ['required', 'date_format:H:i'],
             'customer_name' => ['required', 'string', 'max:120'],
-            'customer_phone' => ['required', 'string', 'max:30'],
+            'customer_phone' => ['required', 'string', 'max:30', new GuatemalaPhone],
             'customer_email' => ['nullable', 'email', 'max:190'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);
@@ -142,8 +144,7 @@ class AppointmentController extends Controller
             'type' => 'appointment.created',
             ...NotificationLogService::customerTarget($appointment->customer_email, $appointment->customer_phone),
             'subject' => 'Cita reservada ' . $appointment->code,
-            'body' => "Cita {$appointment->code} para {$appointment->customer_name} el {$appointment->date->toDateString()} ".substr((string) $appointment->start_time, 0, 5).'.'
-                ." Para ver, cancelar o agregarla a tu calendario: {$appointment->manageUrl()}",
+            'template' => ['appointment.created', MessageTemplates::appointmentVars($appointment)],
             'related_type' => 'appointment',
             'related_id' => $appointment->id,
             'meta' => ['code' => $appointment->code, 'status' => $appointment->status],
@@ -202,7 +203,7 @@ class AppointmentController extends Controller
             'type' => 'appointment.cancelled',
             ...NotificationLogService::customerTarget($appointment->customer_email, $appointment->customer_phone),
             'subject' => 'Cita cancelada '.$appointment->code,
-            'body' => "La cita {$appointment->code} fue cancelada desde el enlace del turno.",
+            'template' => ['appointment.cancelled', MessageTemplates::appointmentVars($appointment)],
             'related_type' => 'appointment',
             'related_id' => $appointment->id,
             'meta' => ['code' => $appointment->code, 'via' => 'manage_link'],

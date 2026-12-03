@@ -4,6 +4,7 @@ import { useToast } from '../../context/ToastContext'
 import { api, ApiError } from '../../lib/api'
 import type { AdminAuditLog } from '../../types'
 import { Card, EmptyState, Field, LoadingRows, SectionHeader, Select, Tag } from './ui'
+import { formatDateTimeFull } from '../../lib/format'
 
 export const auditActionLabels: Record<string, string> = {
   'appointment.updated': 'Cita actualizada',
@@ -125,7 +126,7 @@ export function AuditTab() {
                         {item.entity_label && <span className="text-xs text-bone/55">{item.entity_label}</span>}
                       </div>
                       <p className="mt-1 text-[11px] text-bone/40">
-                        {item.user ? `${item.user.name} (${item.user.role})` : 'Sistema'} · {item.created_at ? new Date(item.created_at).toLocaleString('es-GT') : '—'}{item.ip ? ` · ${item.ip}` : ''}
+                        {item.user ? `${item.user.name} (${item.user.role})` : 'Sistema'} · {item.created_at ? formatDateTimeFull(item.created_at) : '—'}{item.ip ? ` · ${item.ip}` : ''}
                       </p>
                     </div>
                     <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-bone/35">{open ? 'Cerrar' : 'Detalle'}</span>

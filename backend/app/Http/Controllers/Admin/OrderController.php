@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Services\MessageTemplates;
 use App\Models\Coupon;
 use App\Models\InventoryMovement;
 use App\Models\Order;
@@ -148,7 +149,9 @@ class OrderController extends AdminController
             'type' => 'order.status_changed',
             ...NotificationLogService::customerTarget($order->customer_email, $order->customer_phone),
             'subject' => "Pedido {$order->code}: {$next}",
-            'body' => "El pedido {$order->code} cambió de {$before} a {$next}.",
+            'template' => ['order.status_changed', MessageTemplates::orderVars($order) + [
+                'estado_anterior' => MessageTemplates::orderStatus($before), 'estado' => MessageTemplates::orderStatus($next),
+            ]],
             'related_type' => 'order',
             'related_id' => $order->id,
             'meta' => ['code' => $order->code, 'from' => $before, 'to' => $next],

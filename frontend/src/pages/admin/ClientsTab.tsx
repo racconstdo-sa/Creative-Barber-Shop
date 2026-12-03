@@ -5,9 +5,10 @@ import { ArrowPathIcon } from '@heroicons/react/24/outline'
 import { useToast } from '../../context/ToastContext'
 import { NoShowBadge } from '../../components/NoShowBadge'
 import { api, ApiError } from '../../lib/api'
-import { formatMoney, statusLabel } from '../../lib/format'
+import { formatDate, formatMoney, statusLabel } from '../../lib/format'
 import type { AdminClient, AdminClientDetail } from '../../types'
 import { Card, EmptyState, LoadingRows, SectionHeader } from './ui'
+import { formatPhone } from '../../lib/phone'
 
 export function ClientsTab() {
   const { toast } = useToast()
@@ -101,7 +102,7 @@ export function ClientsTab() {
                 >
                   <p className="font-display font-semibold">{client.name}</p>
                   <p className="mt-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-bone/40">
-                    {client.email} {client.phone ? `· ${client.phone}` : ''}
+                    {client.email} {client.phone ? `· ${formatPhone(client.phone)}` : ''}
                   </p>
                   <p className="mt-1 text-xs text-bone/45">
                     {client.points_balance} pts · {client.appointments_count} citas · {client.orders_count} pedidos
@@ -131,7 +132,7 @@ export function ClientsTab() {
             <LoadingRows />
           ) : (
             <div className="space-y-4">
-              <Card title={detail.client.name} description={`${detail.client.email}${detail.client.phone ? ` · ${detail.client.phone}` : ''}`}>
+              <Card title={detail.client.name} description={`${detail.client.email}${detail.client.phone ? ` · ${formatPhone(detail.client.phone)}` : ''}`}>
                 {detail.stats.no_show_blocked && (
                   <p className="mb-3 border border-red-400/40 bg-red-500/10 p-3 text-xs leading-relaxed text-red-200">
                     Tiene {detail.stats.no_shows} faltas recientes: no puede reservar en línea. Si alguna fue un error
@@ -150,7 +151,7 @@ export function ClientsTab() {
                   <div className="space-y-2">
                     {detail.appointments.slice(0, 10).map((appt) => (
                       <div key={appt.id} className="flex flex-wrap items-center justify-between gap-2 border border-bone/10 p-2.5 text-sm">
-                        <span><span className="font-mono text-[10px] text-bone/40">{appt.date} {appt.start_time}</span> · {appt.service?.name} · {appt.barber?.name}</span>
+                        <span><span className="font-mono text-[10px] text-bone/40">{formatDate(appt.date)} {appt.start_time}</span> · {appt.service?.name} · {appt.barber?.name}</span>
                         <span className="font-mono text-[10px] uppercase text-bone/50">{statusLabel[appt.status] ?? appt.status} · {formatMoney(appt.price_cents)}</span>
                       </div>
                     ))}

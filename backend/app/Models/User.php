@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\Phone;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -35,6 +37,12 @@ class User extends Authenticatable implements MustVerifyEmail
         'password',
         'remember_token',
     ];
+
+    /** Siempre "+502 XXXX XXXX" al guardar. */
+    protected function phone(): Attribute
+    {
+        return Attribute::make(set: fn (?string $value) => Phone::format($value));
+    }
 
     protected function casts(): array
     {

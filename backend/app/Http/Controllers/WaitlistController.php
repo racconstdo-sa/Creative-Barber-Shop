@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Rules\GuatemalaPhone;
 use App\Models\Appointment;
 use App\Models\Barber;
 use App\Models\Service;
@@ -20,7 +21,7 @@ class WaitlistController extends Controller
             'time_from' => ['nullable', 'date_format:H:i'],
             'time_to' => ['nullable', 'date_format:H:i', 'after:time_from'],
             'customer_name' => ['required', 'string', 'max:120'],
-            'customer_phone' => ['required', 'string', 'max:30'],
+            'customer_phone' => ['required', 'string', 'max:30', new GuatemalaPhone],
             'customer_email' => ['nullable', 'email', 'max:190'],
         ]);
 

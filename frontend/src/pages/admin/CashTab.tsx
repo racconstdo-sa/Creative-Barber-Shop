@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useToast } from '../../context/ToastContext'
 import { api, ApiError } from '../../lib/api'
-import { formatClock, formatDateTime, formatMoney, paymentLabels, todayISO } from '../../lib/format'
+import { formatClock, formatDate, formatDateTime, formatMoney, paymentLabels, todayISO } from '../../lib/format'
 import type { AdminBarber, CashMethod, CashSummary, PaymentMethod } from '../../types'
 import { Card, EmptyState, Field, LoadingRows, SectionHeader, Select, TextArea } from './ui'
 
@@ -276,7 +276,7 @@ export function CashTab() {
               </div>
               <TextArea label="Notas (opcional)" value={notes} onChange={setNotes} rows={2} />
               <button type="submit" disabled={busy || !counted} className="btn-brass disabled:opacity-40">
-                Cerrar caja del {date}
+                Cerrar caja del {formatDate(date)}
               </button>
             </form>
 
@@ -285,7 +285,7 @@ export function CashTab() {
                 {data.closings.map((c) => (
                   <div key={c.id} className="flex flex-wrap justify-between gap-2 py-2 text-xs text-bone/60">
                     <span>
-                      {c.created_at ? formatDateTime(c.created_at) : c.date} · {c.closed_by ?? '—'}
+                      {c.created_at ? formatDateTime(c.created_at) : formatDate(c.date)} · {c.closed_by ?? '—'}
                       {c.barber_name ? ` · ${c.barber_name}` : ''}
                     </span>
                     <span className="font-mono">

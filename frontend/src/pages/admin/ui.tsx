@@ -5,6 +5,8 @@ import { ArrowPathIcon, CheckIcon, PhotoIcon } from '@heroicons/react/24/outline
 import { useToast } from '../../context/ToastContext'
 import { api, ApiError } from '../../lib/api'
 import { formatLongDate } from '../../lib/format'
+import { DateInput, DateTimeInput } from '../../components/DateInput'
+import { PhoneInput } from '../../components/PhoneInput'
 
 export const dayLabels = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
 
@@ -69,6 +71,13 @@ export function Field({
   return (
     <label className="block">
       <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.16em] text-bone/40">{label}</span>
+      {type === 'date' ? (
+        <DateInput value={value} onChange={onChange} required={required} className="field-light" />
+      ) : type === 'datetime-local' ? (
+        <DateTimeInput value={value} onChange={onChange} required={required} className="field-light" />
+      ) : type === 'tel' ? (
+        <PhoneInput value={value} onChange={onChange} required={required} className="field-light" />
+      ) : (
       <input
         type={type}
         value={value}
@@ -80,6 +89,7 @@ export function Field({
         step={step}
         className="field-light"
       />
+      )}
       {hint && <span className="mt-1 block text-[10px] leading-relaxed text-bone/30">{hint}</span>}
     </label>
   )

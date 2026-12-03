@@ -24,9 +24,11 @@ export function Contact() {
             Abrir en Google Maps
             <ArrowRightIcon className="h-3.5 w-3.5" />
           </a>
-          <a href={waLink(site.whatsapp, `Hola ${site.name}, quiero preguntar por un turno.`)} target="_blank" rel="noreferrer" className="btn-outline-light">
-            Escribir por WhatsApp
-          </a>
+          {site.whatsapp && (
+            <a href={waLink(site.whatsapp, `Hola ${site.name}, quiero preguntar por un turno.`)} target="_blank" rel="noreferrer" className="btn-outline-light">
+              Escribir por WhatsApp
+            </a>
+          )}
         </div>
       </SitePageHero>
 

@@ -10,8 +10,9 @@ import {
 } from '@heroicons/react/24/outline'
 import { QRCodeSVG } from 'qrcode.react'
 import { AddToCalendar } from '../components/AddToCalendar'
+import { DateInput } from '../components/DateInput'
 import { api, ApiError } from '../lib/api'
-import { formatDateTime, formatLongDate, formatMoney, statusLabel, statusTone } from '../lib/format'
+import { formatDateTime, formatLongDate, formatMoney, formatShortDate, statusLabel, statusTone, weekdayLong } from '../lib/format'
 import { canUseBarberPanel } from '../lib/permissions'
 import { isNetworkError, readOffline, saveOffline } from '../lib/offlineCache'
 import { useAuth } from '../context/AuthContext'
@@ -22,6 +23,7 @@ import { InstallAppCard } from '../components/InstallAppCard'
 import { PageHero } from '../components/PageHero'
 import { Reveal } from '../components/Reveal'
 import type { AccountData, Appointment, Barber, Order, Service, SlotDay } from '../types'
+import { waLink } from '../data/site'
 
 type Tab = 'turnos' | 'puntos' | 'qr' | 'canjes' | 'pedidos'
 const TABS: Tab[] = ['turnos', 'puntos', 'qr', 'canjes', 'pedidos']
@@ -88,6 +90,8 @@ function Dashboard({ onLogout }: { onLogout: () => Promise<void> }) {
   })
   const [busy, setBusy] = useState<string | null>(null)
   const [rescheduling, setRescheduling] = useState<Appointment | null>(null)
+  const [birthday, setBirthday] = useState(user?.birthday ?? '')
+  useEffect(() => setBirthday(user?.birthday ?? ''), [user?.birthday])
 
   const load = useCallback(async () => {
     try {
@@ -367,18 +371,18 @@ function Dashboard({ onLogout }: { onLogout: () => Promise<void> }) {
             <span>
               <strong className="text-ink">Tu cumpleaños</strong> (opcional): ese día te saludamos{site.name ? ` desde ${site.name}` : ''}.
             </span>
-            <input
-              type="date"
-              aria-label="Fecha de cumpleaños"
-              defaultValue={user?.birthday ?? ''}
-              max={new Date().toISOString().slice(0, 10)}
-              disabled={busy === 'prefs' || !!offlineSince}
-              onBlur={(event) => {
-                const value = event.target.value || null
-                if (value !== (user?.birthday ?? null)) void savePreference({ birthday: value })
-              }}
-              className="field max-w-[180px]"
-            />
+            <div className="w-[190px]">
+              <DateInput
+                ariaLabel="Fecha de cumpleaños"
+                value={birthday}
+                max={new Date().toISOString().slice(0, 10)}
+                disabled={busy === 'prefs' || !!offlineSince}
+                onChange={(value) => {
+                  setBirthday(value)
+                  if ((value || null) !== (user?.birthday ?? null)) void savePreference({ birthday: value || null })
+                }}
+              />
+            </div>
           </div>
 
           <div className="mt-8 flex gap-1 overflow-x-auto border-b border-ink/15 no-scrollbar">
@@ -835,15 +839,17 @@ function Dashboard({ onLogout }: { onLogout: () => Promise<void> }) {
 
           <div className="mt-14 flex flex-wrap items-center justify-between gap-3 border-t border-ink/15 pt-5">
             <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink/40">Cuenta: {user?.email}</p>
-            <a
-              href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent(`Hola ${site.name}, tengo una duda sobre mis puntos.`)}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ink/50 hover:text-ink"
-            >
-              Ayuda con mis puntos
-              <ArrowTopRightOnSquareIcon className="h-3 w-3" />
-            </a>
+            {site.whatsapp && (
+              <a
+                href={waLink(site.whatsapp, `Hola ${site.name}, tengo una duda sobre mis puntos.`)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ink/50 hover:text-ink"
+              >
+                Ayuda con mis puntos
+                <ArrowTopRightOnSquareIcon className="h-3 w-3" />
+              </a>
+            )}
           </div>
         </div>
       </section>
@@ -1038,8 +1044,8 @@ function RescheduleModal({
                           : 'cursor-not-allowed border-ink/10 text-ink/25'
                     }`}
                   >
-                    {formatLongDate(day.date).split(',')[0]}
-                    <span className="ml-1 text-[9px] opacity-70">{day.date.slice(8)}</span>
+                    {weekdayLong(day.date)}
+                    <span className="ml-1 text-[9px] opacity-70">{formatShortDate(day.date)}</span>
                   </button>
                 ))}
               </div>

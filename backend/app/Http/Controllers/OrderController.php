@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\MessageTemplates;
+use App\Rules\GuatemalaPhone;
 use App\Models\Coupon;
 use App\Models\InventoryMovement;
 use App\Models\Order;
@@ -22,7 +24,7 @@ class OrderController extends Controller
 
         $data = $request->validate([
             'customer_name' => ['required', 'string', 'max:120'],
-            'customer_phone' => ['required', 'string', 'max:30'],
+            'customer_phone' => ['required', 'string', 'max:30', new GuatemalaPhone],
             'customer_email' => ['nullable', 'email', 'max:190'],
             'notes' => ['nullable', 'string', 'max:500'],
             'coupon_code' => ['nullable', 'string', 'max:40'],
@@ -130,7 +132,7 @@ class OrderController extends Controller
             'type' => 'order.created',
             ...NotificationLogService::customerTarget($order->customer_email, $order->customer_phone),
             'subject' => 'Pedido recibido ' . $order->code,
-            'body' => "Pedido {$order->code} por Q" . number_format($order->total_cents / 100, 2) . " para {$order->customer_name}.",
+            'template' => ['order.created', MessageTemplates::orderVars($order)],
             'related_type' => 'order',
             'related_id' => $order->id,
             'meta' => ['code' => $order->code, 'status' => $order->status, 'total_cents' => $order->total_cents],

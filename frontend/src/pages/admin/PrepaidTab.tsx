@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useToast } from '../../context/ToastContext'
 import { api, ApiError } from '../../lib/api'
-import { cashMethodLabels, formatMoney } from '../../lib/format'
+import { cashMethodLabels, formatDate, formatMoney } from '../../lib/format'
 import type { AdminPackage, AdminService, CashMethod, CustomerPackageInfo, GiftCardInfo } from '../../types'
 import { Card, EmptyState, Field, SectionHeader, Select, Tag, TextArea } from './ui'
 
@@ -63,7 +63,7 @@ export function PrepaidTab() {
                   {p.client?.name ?? '—'} <span className="text-bone/40">· {p.name} · {p.code}</span>
                 </span>
                 <span className="flex items-center gap-2 font-mono text-[11px]">
-                  {p.remaining}/{p.sessions_total} sesiones {p.expires_at ? `· vence ${p.expires_at}` : ''}
+                  {p.remaining}/{p.sessions_total} sesiones {p.expires_at ? `· vence ${formatDate(p.expires_at)}` : ''}
                   {!p.usable && <Tag>agotado/vencido</Tag>}
                 </span>
               </div>
@@ -86,7 +86,7 @@ export function PrepaidTab() {
                   <span className="text-bone/40"> · {c.recipient_name ?? 'sin destinatario'}{c.purchaser_name ? ` · de ${c.purchaser_name}` : ''}</span>
                 </span>
                 <span className="font-mono text-[11px]">
-                  {formatMoney(c.balance_cents)} de {formatMoney(c.initial_cents)} {c.expires_at ? `· vence ${c.expires_at}` : ''}
+                  {formatMoney(c.balance_cents)} de {formatMoney(c.initial_cents)} {c.expires_at ? `· vence ${formatDate(c.expires_at)}` : ''}
                 </span>
               </div>
             ))}
@@ -260,7 +260,7 @@ function SellGiftCard({ onSold }: { onSold: () => Promise<void> }) {
       {last && (
         <div className="mt-4 border border-brass/40 bg-brass/[0.06] p-4 text-sm">
           Código para entregar: <span className="font-mono text-lg tracking-[0.1em]">{last.code}</span> · {formatMoney(last.initial_cents)}
-          {last.expires_at ? ` · vence ${last.expires_at}` : ''}
+          {last.expires_at ? ` · vence ${formatDate(last.expires_at)}` : ''}
         </div>
       )}
     </Card>

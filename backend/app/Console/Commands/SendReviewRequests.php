@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\MessageTemplates;
 use App\Models\Appointment;
 use App\Models\Review;
 use App\Models\Setting;
@@ -50,8 +51,6 @@ class SendReviewRequests extends Command
                 'requested_at' => now(),
             ]);
 
-            $firstName = trim(explode(' ', (string) $appointment->customer_name)[0]);
-            $who = $appointment->barber?->name ? " con {$appointment->barber->name}" : '';
             $link = "{$site}/resena/{$review->token}";
 
             $notifications->log([
@@ -59,7 +58,10 @@ class SendReviewRequests extends Command
                 'type' => 'review.request',
                 ...NotificationLogService::customerTarget($appointment->customer_email, $appointment->customer_phone),
                 'subject' => '¿Cómo te fue con tu corte?',
-                'body' => "Hola {$firstName}, gracias por venir. ¿Cómo te fue{$who}? Contanos en un minuto: {$link}",
+                'template' => ['review.request', [
+                    'nombre' => MessageTemplates::firstName($appointment->customer_name), 'cliente' => (string) $appointment->customer_name,
+                    'barbero' => (string) ($appointment->barber?->name ?? ''), 'servicio' => (string) ($appointment->service?->name ?? ''), 'enlace' => $link,
+                ]],
                 'related_type' => 'review',
                 'related_id' => $review->id,
                 'meta' => ['link' => $link],

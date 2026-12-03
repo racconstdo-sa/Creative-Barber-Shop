@@ -77,7 +77,7 @@ export function CampaignsTab() {
     <div className="space-y-5">
       <SectionHeader
         title="Campañas"
-        description="Escribile a un grupo de clientes por WhatsApp o correo. Solo a clientes con cuenta que no se dieron de baja de promociones (Mi cuenta). Por WhatsApp hace falta una plantilla aprobada (README › WhatsApp)."
+        description="Escribile a un grupo de clientes por WhatsApp o correo. Solo a clientes con cuenta que no se dieron de baja de promociones (Mi cuenta). Por WhatsApp los mensajes salen de a uno, con una pausa entre cada uno, así que una campaña grande tarda un rato en terminar de salir."
       />
 
       <Card title="Nueva campaña">

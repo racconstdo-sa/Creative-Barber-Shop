@@ -62,21 +62,33 @@ services:
       MAIL_SCHEME: ${MAIL_SCHEME:-}
       MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
       MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Creative Barber Shop}
-      # WhatsApp: WHATSAPP_PROVIDER=meta|twilio|webhook (ver README › WhatsApp).
-      WHATSAPP_PROVIDER: ${WHATSAPP_PROVIDER:-}
-      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
-      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
-      WHATSAPP_TEMPLATE: ${WHATSAPP_TEMPLATE:-}
-      WHATSAPP_TEMPLATE_LANG: ${WHATSAPP_TEMPLATE_LANG:-es}
-      WHATSAPP_WEBHOOK_URL: ${WHATSAPP_WEBHOOK_URL:-}
-      TWILIO_SID: ${TWILIO_SID:-}
-      TWILIO_TOKEN: ${TWILIO_TOKEN:-}
-      TWILIO_WHATSAPP_FROM: ${TWILIO_WHATSAPP_FROM:-}
+      # WhatsApp: servicio "whatsapp" de abajo; el número se vincula con QR en Admin › Notificaciones.
+      WHATSAPP_SERVICE_URL: ${WHATSAPP_SERVICE_URL:-http://whatsapp:3000}
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-cbs-dev-whatsapp}
+      WHATSAPP_DEFAULT_COUNTRY: ${WHATSAPP_DEFAULT_COUNTRY:-502}
     ports:
       - "${API_PORT:-8010}:8000"
     volumes:
       - ./backend:/var/www
       - /var/www/vendor
+    restart: unless-stopped
+
+  # WhatsApp (whatsapp-web.js): solo lo llama la API por la red interna, sin puerto publicado.
+  whatsapp:
+    build:
+      context: ./whatsapp
+    container_name: cbs-whatsapp
+    environment:
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-cbs-dev-whatsapp}
+      WEBHOOK_URL: http://api:8000/api/whatsapp/events
+      # Pausa al azar entre mensajes y topes, para que el número no parezca envío masivo.
+      WA_MIN_DELAY_SECONDS: ${WA_MIN_DELAY_SECONDS:-20}
+      WA_MAX_DELAY_SECONDS: ${WA_MAX_DELAY_SECONDS:-45}
+      WA_MAX_PER_HOUR: ${WA_MAX_PER_HOUR:-40}
+      WA_MAX_PER_DAY: ${WA_MAX_PER_DAY:-250}
+    volumes:
+      - whatsapp_data:/data
+    shm_size: 512mb
     restart: unless-stopped
 
   web:
@@ -96,6 +108,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  whatsapp_data:
   db_data:
     # Nombre fijo: el proyecto antes se llamaba "casa-nueve" y su base vive en
     # este volumen. Sin esto, renombrar el proyecto arrancaría con una base vacía.

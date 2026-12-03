@@ -689,6 +689,7 @@ export type AdminNotificationLog = {
   type: string
   channel: string
   recipient: string | null
+  fallback_email: string | null
   subject: string | null
   body: string | null
   status: string
@@ -698,6 +699,39 @@ export type AdminNotificationLog = {
   sent_at: string | null
   created_at: string | null
   user: { id: number; name: string } | null
+}
+
+export type WhatsAppStatus = {
+  configured: boolean
+  /** not_configured | unreachable | starting | qr_pending | connected | disconnected */
+  status: string
+  qr: string | null
+  me: { number: string | null; name: string | null } | null
+  queue: { pending: number; next_send_in: number; sent_last_hour: number; max_per_hour: number; delay_seconds: [number, number] } | null
+  error?: string
+}
+
+/** Admin › Notificaciones › Mensajes. */
+export type MessageTemplate = {
+  key: string
+  label: string
+  group: string
+  when: string
+  vars: { name: string; description: string }[]
+  body: string
+  default_body: string
+  customized: boolean
+  cover: boolean
+}
+
+export type MessageTemplateSettings = {
+  /** Portada subida desde el panel; null = la de fábrica. */
+  cover_image: string | null
+  /** Cambia cuando cambia la portada: /notification-cover?v=… */
+  cover_version: string
+  has_cover: boolean
+  max_length: number
+  templates: MessageTemplate[]
 }
 
 export type AdminInventoryMovement = {

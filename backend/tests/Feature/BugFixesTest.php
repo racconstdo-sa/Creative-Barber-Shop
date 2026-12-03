@@ -93,20 +93,20 @@ class BugFixesTest extends TestCase
 
     public function test_booking_notification_goes_by_whatsapp_without_email(): void
     {
-        config(['services.whatsapp.webhook_url' => 'https://wa.example.test/hook', 'services.whatsapp.token' => 'tkn']);
-        Http::fake(['wa.example.test/*' => Http::response(['ok' => true], 200)]);
+        config(['services.whatsapp.service_url' => 'http://whatsapp:3000', 'services.whatsapp.token' => 'tkn']);
+        Http::fake(['whatsapp:3000/send' => Http::response(['queued' => true, 'position' => 1], 202)]);
 
         $this->bookTomorrow(['customer_phone' => '5555 1234']);
 
         $this->assertDatabaseHas('notification_logs', [
             'type' => 'appointment.created',
             'channel' => 'whatsapp',
-            'recipient' => '5555 1234',
-            'status' => 'sent',
+            'recipient' => '+502 5555 1234',
+            'status' => 'queued',
         ]);
-        Http::assertSent(fn (HttpRequest $request) => $request->url() === 'https://wa.example.test/hook'
+        Http::assertSent(fn (HttpRequest $request) => $request->url() === 'http://whatsapp:3000/send'
             && $request['to'] === '50255551234'
-            && $request->hasHeader('Authorization', 'Bearer tkn'));
+            && $request->hasHeader('X-Whatsapp-Token', 'tkn'));
     }
 
     // Bug 3: un canje vencido queda marcado como "expired".

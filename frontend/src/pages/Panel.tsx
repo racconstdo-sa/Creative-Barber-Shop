@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom'
 import { ArrowPathIcon, CheckCircleIcon, QrCodeIcon, XCircleIcon } from '@heroicons/react/24/outline'
 import { api, ApiError } from '../lib/api'
 import { formatClock, formatLongDate, formatMoney, paymentLabels, statusLabel, todayISO } from '../lib/format'
+import { formatPhone, phoneTel } from '../lib/phone'
+import { DateInput } from '../components/DateInput'
 import { canUseBarberPanel } from '../lib/permissions'
 import { useAuth } from '../context/AuthContext'
 import { useSettings } from '../context/SettingsContext'
@@ -366,12 +368,13 @@ function PanelDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
             <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.16em] text-bone/40">
               Día
             </span>
-            <input
-              type="date"
-              value={date}
-              onChange={(event) => setDate(event.target.value)}
-              className="border border-bone/20 bg-transparent px-3 py-2 font-mono text-[12px] text-bone [color-scheme:dark] focus:border-brass focus:outline-none"
-            />
+            <div className="w-[170px]">
+              <DateInput
+                value={date}
+                onChange={(value) => value && setDate(value)}
+                className="w-full border border-bone/20 bg-transparent px-3 py-2 font-mono text-[12px] text-bone [color-scheme:dark] focus:border-brass focus:outline-none"
+              />
+            </div>
           </label>
 
           <button
@@ -467,8 +470,8 @@ function PanelDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
                           {appointment.points_awarded > 0 && (
                             <span className="text-brass">+{appointment.points_awarded} pts</span>
                           )}
-                          <a href={`tel:${appointment.customer_phone}`} className="text-bone/50 hover:text-bone">
-                            {appointment.customer_phone}
+                          <a href={`tel:${phoneTel(appointment.customer_phone)}`} className="text-bone/50 hover:text-bone">
+                            {formatPhone(appointment.customer_phone)}
                           </a>
                         </div>
                       </div>

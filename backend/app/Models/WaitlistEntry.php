@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\Phone;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 
 class WaitlistEntry extends Model
@@ -15,6 +17,12 @@ class WaitlistEntry extends Model
         'user_id', 'service_id', 'barber_id', 'date', 'time_from', 'time_to',
         'customer_name', 'customer_phone', 'customer_email', 'status', 'notified_at',
     ];
+
+    /** Siempre "+502 XXXX XXXX" al guardar. */
+    protected function customerPhone(): Attribute
+    {
+        return Attribute::make(set: fn (?string $value) => Phone::format($value));
+    }
 
     protected function casts(): array
     {

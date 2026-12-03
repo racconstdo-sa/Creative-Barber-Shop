@@ -12,15 +12,20 @@ class TestWhatsApp extends Command
 {
     protected $signature = 'app:test-whatsapp {phone : Teléfono de destino (8 dígitos o internacional)} {--message= : Texto a enviar}';
 
-    protected $description = 'Envía un WhatsApp de prueba con el proveedor configurado.';
+    protected $description = 'Manda un WhatsApp de prueba por el número vinculado.';
 
     public function handle(WhatsAppService $whatsapp): int
     {
-        $provider = $whatsapp->provider() ?: '(ninguno)';
-        $this->line("Proveedor: {$provider}");
-
         if (! $whatsapp->isConfigured()) {
-            $this->error('WhatsApp no está configurado. Revisá WHATSAPP_PROVIDER y sus claves (README › WhatsApp).');
+            $this->error('WhatsApp no está configurado. Revisá WHATSAPP_SERVICE_URL y WHATSAPP_TOKEN (README › WhatsApp).');
+
+            return self::FAILURE;
+        }
+
+        $status = $whatsapp->status();
+        $this->line('Estado: '.$status['status'].(isset($status['me']['number']) ? ' (+'.$status['me']['number'].')' : ''));
+        if ($status['status'] !== 'connected') {
+            $this->error('El número no está vinculado. Escaneá el QR en Admin › Notificaciones.');
 
             return self::FAILURE;
         }
@@ -32,10 +37,6 @@ class TestWhatsApp extends Command
             return self::FAILURE;
         }
 
-        if ($whatsapp->provider() === 'meta' && blank(config('services.whatsapp.template'))) {
-            $this->warn('Sin WHATSAPP_TEMPLATE: el texto libre solo llega si ese número te escribió en las últimas 24 h.');
-        }
-
         try {
             $result = $whatsapp->send($to, (string) ($this->option('message') ?: 'Prueba de WhatsApp desde '.config('app.name').'.'));
         } catch (\Throwable $e) {
@@ -44,7 +45,7 @@ class TestWhatsApp extends Command
             return self::FAILURE;
         }
 
-        $this->info("Enviado a +{$to}".($result['message_id'] ? " (id {$result['message_id']})" : '').'.');
+        $this->info("En cola para +{$to} (posición {$result['position']}). Sale después de la pausa entre mensajes.");
 
         return self::SUCCESS;
     }

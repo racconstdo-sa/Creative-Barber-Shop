@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\MessageTemplates;
 use App\Models\Appointment;
 use App\Models\NotificationLog;
 use App\Services\NotificationLogService;
@@ -35,7 +36,7 @@ class SendAppointmentReminders extends Command
                 'type' => 'appointment.reminder',
                 ...NotificationLogService::customerTarget($appointment->customer_email, $appointment->customer_phone),
                 'subject' => 'Recordatorio de cita ' . $appointment->code,
-                'body' => "Recordatorio: cita {$appointment->code} el {$appointment->date->toDateString()} a las {$start}" . ($appointment->barber ? " con {$appointment->barber->name}" : '') . '.',
+                'template' => ['appointment.reminder', MessageTemplates::appointmentVars($appointment)],
                 'status' => 'logged',
                 'related_type' => 'appointment',
                 'related_id' => $appointment->id,

@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class NotificationLog extends Model
 {
     protected $fillable = [
-        'user_id', 'type', 'channel', 'recipient', 'subject', 'body', 'status',
+        'user_id', 'type', 'channel', 'recipient', 'fallback_email', 'subject', 'body', 'status',
         'related_type', 'related_id', 'meta', 'sent_at',
     ];
 
@@ -32,6 +32,7 @@ class NotificationLog extends Model
             'type' => $this->type,
             'channel' => $this->channel,
             'recipient' => $this->recipient,
+            'fallback_email' => $this->fallback_email,
             'subject' => $this->subject,
             'body' => $this->body,
             'status' => $this->status,

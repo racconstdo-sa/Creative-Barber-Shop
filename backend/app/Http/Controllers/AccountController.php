@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\MessageTemplates;
 use App\Models\Appointment;
 use App\Models\Barber;
 use App\Models\Coupon;
@@ -78,7 +79,7 @@ class AccountController extends Controller
             'type' => 'appointment.cancelled',
             ...NotificationLogService::customerTarget($appointment->customer_email, $appointment->customer_phone),
             'subject' => 'Cita cancelada ' . $appointment->code,
-            'body' => "La cita {$appointment->code} fue cancelada por el cliente.",
+            'template' => ['appointment.cancelled', MessageTemplates::appointmentVars($appointment)],
             'related_type' => 'appointment',
             'related_id' => $appointment->id,
             'meta' => ['code' => $appointment->code],
@@ -154,7 +155,7 @@ class AccountController extends Controller
             'type' => 'appointment.rescheduled',
             ...NotificationLogService::customerTarget($appointment->customer_email, $appointment->customer_phone),
             'subject' => 'Cita reprogramada ' . $appointment->code,
-            'body' => "La cita {$appointment->code} se movió al {$appointment->date->toDateString()} ".substr((string) $appointment->start_time, 0, 5).'.',
+            'template' => ['appointment.rescheduled', MessageTemplates::appointmentVars($appointment)],
             'related_type' => 'appointment',
             'related_id' => $appointment->id,
             'meta' => ['code' => $appointment->code, 'date' => $appointment->date->toDateString(), 'start_time' => substr((string)$appointment->start_time,0,5)],
@@ -273,7 +274,7 @@ class AccountController extends Controller
             'type' => 'order.cancelled',
             ...NotificationLogService::customerTarget($order->customer_email, $order->customer_phone),
             'subject' => 'Pedido cancelado ' . $order->code,
-            'body' => "El pedido {$order->code} fue cancelado por el cliente.",
+            'template' => ['order.cancelled', MessageTemplates::orderVars($order)],
             'related_type' => 'order',
             'related_id' => $order->id,
             'meta' => ['code' => $order->code],

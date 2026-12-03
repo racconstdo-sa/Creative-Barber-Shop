@@ -20,6 +20,8 @@ import type {
   AdminSale,
   PriceAlert,
   AdminNotificationLog,
+  WhatsAppStatus,
+  MessageTemplateSettings,
   AdminOrder,
   AdminPermissionsPayload,
   AdminProduct,
@@ -663,6 +665,11 @@ export const api = {
       return request<{ data: AdminNotificationLog[]; meta: { current_page: number; last_page: number; per_page: number; total: number } }>(`/admin/notification-logs${qs ? `?${qs}` : ''}`)
     },
     sendNotification: (id: number) => request<{ message: string; data: AdminNotificationLog }>(`/admin/notification-logs/${id}/send`, { method: 'POST' }),
+    whatsappStatus: () => request<{ data: WhatsAppStatus }>('/admin/whatsapp'),
+    whatsappLogout: () => request<{ message: string; data: WhatsAppStatus }>('/admin/whatsapp/logout', { method: 'POST' }),
+    messageTemplates: () => request<{ data: MessageTemplateSettings }>('/admin/notification-templates'),
+    saveMessageTemplates: (payload: { cover_image: string | null; templates: Record<string, { body: string; cover: boolean }> }) =>
+      request<{ message: string; data: MessageTemplateSettings }>('/admin/notification-templates', { method: 'PUT', body: json(payload) }),
     sendPendingNotifications: (limit = 25) => request<{ message: string; processed: number; sent: number; failed: number }>('/admin/notification-logs/send-pending', { method: 'POST', body: json({ limit }) }),
     inventoryMovements: (params?: { product_id?: number; page?: number; per_page?: number }) => {
       const search = new URLSearchParams()

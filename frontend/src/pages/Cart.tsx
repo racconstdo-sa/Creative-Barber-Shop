@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { PhoneInput } from '../components/PhoneInput'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRightIcon, TrashIcon } from '@heroicons/react/24/outline'
@@ -248,12 +249,10 @@ export function Cart() {
                     <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.16em] text-ink/45">
                       Teléfono / WhatsApp
                     </span>
-                    <input
+                    <PhoneInput
                       required
                       value={form.customer_phone}
-                      onChange={(event) => setForm({ ...form, customer_phone: event.target.value })}
-                      placeholder="Teléfono / WhatsApp"
-                      className="field"
+                      onChange={(value) => setForm({ ...form, customer_phone: value })}
                     />
                   </label>
                   <label className="block">

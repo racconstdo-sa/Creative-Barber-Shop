@@ -20,6 +20,18 @@ fi
 
 chmod 666 .env 2>/dev/null || true
 
+# `artisan serve` no pasa las variables de Docker a las peticiones: relee .env. Copiamos
+# las del servicio de WhatsApp para que la API pueda hablar con él.
+for var in WHATSAPP_SERVICE_URL WHATSAPP_TOKEN WHATSAPP_DEFAULT_COUNTRY; do
+  value=$(printenv "$var" || true)
+  [ -n "$value" ] || continue
+  if grep -q "^${var}=" .env; then
+    sed -i "s|^${var}=.*|${var}=${value}|" .env
+  else
+    printf '%s=%s\n' "$var" "$value" >> .env
+  fi
+done
+
 if [ ! -f vendor/autoload.php ]; then
   composer install --no-interaction --prefer-dist
 fi

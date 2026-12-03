@@ -4,35 +4,51 @@ namespace App\Services;
 
 use App\Jobs\SendNotification;
 use App\Models\NotificationLog;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 
 class NotificationLogService
 {
     /**
-     * Canal y destinatario para avisar a un cliente: correo si dejó uno válido,
-     * si no WhatsApp al teléfono. Sin datos de contacto queda como registro interno.
+     * Canal y destinatario para avisar a un cliente. Con WhatsApp vinculado y un
+     * teléfono válido va por WhatsApp (y el correo queda de respaldo por si el número
+     * no tiene WhatsApp o se cae la sesión); si no, por correo; si tampoco hay correo,
+     * WhatsApp con enlace wa.me para mandarlo a mano. Sin datos queda como registro interno.
      *
-     * @return array{channel: string, recipient: ?string}
+     * @return array{channel: string, recipient: ?string, fallback_email: ?string}
      */
     public static function customerTarget(?string $email, ?string $phone): array
     {
         $email = trim((string) $email);
-        if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            return ['channel' => 'email', 'recipient' => $email];
-        }
-
+        $email = $email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null;
         $phone = trim((string) $phone);
+
+        if ($phone !== '' && WhatsAppService::normalize($phone) && app(WhatsAppService::class)->isConfigured()) {
+            return ['channel' => 'whatsapp', 'recipient' => $phone, 'fallback_email' => $email];
+        }
+        if ($email) {
+            return ['channel' => 'email', 'recipient' => $email, 'fallback_email' => null];
+        }
         if ($phone !== '') {
-            return ['channel' => 'whatsapp', 'recipient' => $phone];
+            return ['channel' => 'whatsapp', 'recipient' => $phone, 'fallback_email' => null];
         }
 
-        return ['channel' => 'system', 'recipient' => null];
+        return ['channel' => 'system', 'recipient' => null, 'fallback_email' => null];
     }
 
+    /**
+     * Registra el aviso y lo manda en segundo plano. Con 'template' => [clave, datos] el
+     * cuerpo sale de la plantilla editable (ver MessageTemplates) en vez de 'body'.
+     */
     public function log(array $attributes): ?NotificationLog
     {
         try {
+            if (isset($attributes['template'])) {
+                [$key, $vars] = $attributes['template'];
+                unset($attributes['template']);
+                $message = MessageTemplates::apply($key, $vars);
+                $attributes['body'] = $message['body'];
+                $attributes['meta'] = array_merge($attributes['meta'] ?? [], $message['meta']);
+            }
             $log = NotificationLog::create($attributes + ['status' => $attributes['status'] ?? 'logged']);
             if (in_array($log->channel, ['email', 'whatsapp'], true)) {
                 SendNotification::dispatch($log->id)->afterCommit();
@@ -47,7 +63,8 @@ class NotificationLogService
     public function attemptSend(NotificationLog $log): void
     {
         try {
-            if ($log->status === 'sent') return;
+            // queued: ya está en la cola del servicio de WhatsApp, que avisa cuando sale.
+            if (in_array($log->status, ['sent', 'queued'], true)) return;
             if ($log->channel === 'email') {
                 $this->sendEmail($log);
             } elseif ($log->channel === 'whatsapp') {
@@ -84,29 +101,108 @@ class NotificationLogService
         $whatsapp = app(WhatsAppService::class);
         $to = WhatsAppService::normalize($log->recipient);
 
-        if (! $whatsapp->isConfigured()) {
-            // Sin proveedor: queda registrado con el enlace wa.me para mandarlo a mano.
-            $log->update(['status' => 'logged', 'meta' => array_merge($log->meta ?? [], [
-                'skip_reason' => 'whatsapp_not_configured',
-                'wa_link' => $to ? 'https://wa.me/'.$to.'?text='.rawurlencode((string) $log->body) : null,
-            ])]);
-
-            return;
-        }
-
         if (! $to) {
+            if ($this->fallBackToEmail($log, 'recipient_invalid')) return;
             $log->update(['status' => 'skipped', 'meta' => array_merge($log->meta ?? [], ['skip_reason' => 'recipient_invalid'])]);
 
             return;
         }
 
-        // Si el proveedor falla, attemptSend() marca la fila como failed con el error.
-        $result = $whatsapp->send($to, (string) ($log->body ?? $log->subject), [
-            'subject' => $log->subject,
-            'type' => $log->type,
-            'meta' => $log->meta,
-        ]);
+        if (! $whatsapp->isConfigured()) {
+            // Sin servicio: queda registrado con el enlace wa.me para mandarlo a mano.
+            $this->keepForLater($log, 'whatsapp_not_configured', $to);
 
-        $log->update(['status' => 'sent', 'sent_at' => now(), 'meta' => array_merge($log->meta ?? [], $result)]);
+            return;
+        }
+
+        try {
+            // Con meta.whatsapp_cover el aviso sale como foto de portada con el texto de pie.
+            $image = ($log->meta['whatsapp_cover'] ?? false) ? MessageTemplates::coverPath() : null;
+            $result = $whatsapp->send($to, (string) ($log->body ?? $log->subject), (string) $log->id, $image);
+        } catch (WhatsAppDisconnected $e) {
+            if ($this->fallBackToEmail($log, 'whatsapp_disconnected')) return;
+            // Al volver a vincular el número se reintenta solo (ver handleServiceStatus).
+            $this->keepForLater($log, 'whatsapp_disconnected', $to);
+
+            return;
+        }
+
+        // Si el servicio falla con otro error, attemptSend() marca la fila como failed.
+        $log->update(['status' => 'queued', 'meta' => array_merge($log->meta ?? [], $result, ['error' => null, 'skip_reason' => null])]);
+    }
+
+    /**
+     * Resultado que manda el servicio de WhatsApp cuando un mensaje encolado sale o no.
+     *
+     * @param  array{ref?: mixed, status?: string, message_id?: ?string, error?: ?string}  $event
+     */
+    public function handleServiceResult(array $event): void
+    {
+        $log = NotificationLog::find((int) ($event['ref'] ?? 0));
+        if (! $log || $log->channel !== 'whatsapp' || $log->status === 'sent') {
+            return;
+        }
+        $to = WhatsAppService::normalize($log->recipient);
+
+        match ($event['status'] ?? null) {
+            'sent' => $log->update(['status' => 'sent', 'sent_at' => now(), 'meta' => array_merge($log->meta ?? [], [
+                'message_id' => $event['message_id'] ?? null, 'error' => null, 'skip_reason' => null,
+            ])]),
+            'failed' => $this->fallBackToEmail($log, 'whatsapp_failed', $event['error'] ?? null)
+                || $log->update(['status' => 'failed', 'meta' => array_merge($log->meta ?? [], ['error' => (string) ($event['error'] ?? 'WhatsApp no pudo mandar el mensaje.')])]),
+            'expired' => $this->keepForLater($log, 'whatsapp_expired', $to),
+            default => null,
+        };
+    }
+
+    /**
+     * Al volver a vincular el número, reintenta lo que quedó esperando por la desconexión
+     * en las últimas horas (lo más viejo ya no tiene sentido mandarlo).
+     */
+    public function handleServiceStatus(string $status): int
+    {
+        if ($status !== 'connected') {
+            return 0;
+        }
+        $logs = NotificationLog::where('channel', 'whatsapp')
+            ->where('status', 'logged')
+            ->where('created_at', '>=', now()->subHours(6))
+            ->latest('id')->limit(200)->get()
+            ->filter(fn (NotificationLog $log) => ($log->meta['skip_reason'] ?? null) === 'whatsapp_disconnected');
+
+        foreach ($logs as $log) {
+            SendNotification::dispatch($log->id);
+        }
+
+        return $logs->count();
+    }
+
+    /** Pasa el aviso al correo de respaldo. False si no hay correo de respaldo. */
+    private function fallBackToEmail(NotificationLog $log, string $reason, ?string $error = null): bool
+    {
+        if (! $log->fallback_email || ! filter_var($log->fallback_email, FILTER_VALIDATE_EMAIL)) {
+            return false;
+        }
+        $log->update([
+            'channel' => 'email',
+            'recipient' => $log->fallback_email,
+            'fallback_email' => null,
+            'meta' => array_filter(array_merge($log->meta ?? [], [
+                'whatsapp_to' => $log->recipient,
+                'whatsapp_unavailable' => $reason,
+                'whatsapp_error' => $error,
+            ]), fn ($value) => $value !== null),
+        ]);
+        $this->sendEmail($log);
+
+        return true;
+    }
+
+    private function keepForLater(NotificationLog $log, string $reason, ?string $to): void
+    {
+        $log->update(['status' => 'logged', 'meta' => array_merge($log->meta ?? [], [
+            'skip_reason' => $reason,
+            'wa_link' => $to ? 'https://wa.me/'.$to.'?text='.rawurlencode((string) $log->body) : null,
+        ])]);
     }
 }

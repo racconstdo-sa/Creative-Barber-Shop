@@ -5,7 +5,8 @@ import { ArrowUturnLeftIcon, DocumentArrowDownIcon, ExclamationTriangleIcon, Pen
 import { useSettings } from '../../context/SettingsContext'
 import { useToast } from '../../context/ToastContext'
 import { api, ApiError } from '../../lib/api'
-import { cashMethodLabels, formatDateTime, formatMoney, parseISODate, paymentLabels, todayISO } from '../../lib/format'
+import { DateInput } from '../../components/DateInput'
+import { cashMethodLabels, formatDate, formatDateTimeFull, formatMoney, paymentLabels, todayISO } from '../../lib/format'
 import type { AdminProduct, AdminPurchase, AdminSale, PriceAlert, ProductAvailability, PurchasesSummary, SalesSummary, ShopListFilters, ShopState } from '../../types'
 import { Card, EmptyState, Field, FormActions, ImageField, LoadingRows, SectionHeader, Tag, TextArea, Toggle } from './ui'
 
@@ -461,7 +462,7 @@ export function SalesPanel({ products }: { products: AdminProduct[] }) {
               <tbody>
                 {items.map((sale) => (
                   <tr key={sale.id} className="border-b border-bone/5 align-top">
-                    <td className="whitespace-nowrap py-2 pr-3 font-mono text-[10px] text-bone/50">{sale.paid_at ? formatDateTime(sale.paid_at) : '—'}</td>
+                    <td className="whitespace-nowrap py-2 pr-3 font-mono text-[10px] text-bone/50">{sale.paid_at ? formatDateTimeFull(sale.paid_at) : '—'}</td>
                     <td className="py-2 pr-3 font-mono text-[11px]">{sale.code}</td>
                     <td className="py-2 pr-3 text-xs text-bone/60">{sale.customer_name}</td>
                     <td className="py-2 pr-3 text-xs text-bone/70">
@@ -784,7 +785,7 @@ export function PurchasesPanel({ products, onSaved }: { products: AdminProduct[]
             <tbody>
               {items.map((purchase) => (
                 <tr key={purchase.id} className="border-b border-bone/5 align-top">
-                  <td className="whitespace-nowrap py-2 pr-3 font-mono text-[10px] text-bone/50">{parseISODate(purchase.purchased_at).toLocaleDateString('es-GT', { day: '2-digit', month: 'short', year: 'numeric' })}</td>
+                  <td className="whitespace-nowrap py-2 pr-3 font-mono text-[10px] text-bone/50">{formatDate(purchase.purchased_at)}</td>
                   <td className="py-2 pr-3 font-mono text-[11px]">{purchase.document_number}</td>
                   <td className="py-2 pr-3 text-xs text-bone/60">{purchase.supplier || '—'}</td>
                   <td className="py-2 pr-3 text-xs text-bone/70">
@@ -986,11 +987,11 @@ function ShopFilters({
     <div className={`mb-4 grid gap-3 sm:grid-cols-2 ${withPayment ? 'lg:grid-cols-6' : 'lg:grid-cols-5'}`}>
       <label className="block">
         <span className={label}>Desde</span>
-        <input type="date" value={value.date_from ?? ''} max={value.date_to || undefined} onChange={(e) => set('date_from')(e.target.value)} className="field-light py-1.5 text-xs" />
+        <DateInput value={value.date_from ?? ''} max={value.date_to || undefined} onChange={set('date_from')} className="field-light py-1.5 text-xs" />
       </label>
       <label className="block">
         <span className={label}>Hasta</span>
-        <input type="date" value={value.date_to ?? ''} min={value.date_from || undefined} onChange={(e) => set('date_to')(e.target.value)} className="field-light py-1.5 text-xs" />
+        <DateInput value={value.date_to ?? ''} min={value.date_from || undefined} onChange={set('date_to')} className="field-light py-1.5 text-xs" />
       </label>
       <label className="block">
         <span className={label}>Producto</span>

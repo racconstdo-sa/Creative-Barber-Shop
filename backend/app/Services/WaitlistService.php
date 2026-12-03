@@ -66,15 +66,17 @@ class WaitlistService
                 'barber' => $barber->slug,
                 'date' => $day->toDateString(),
             ]);
-            $firstName = trim(explode(' ', $entry->customer_name)[0]);
 
             $this->notifications->log([
                 'user_id' => $entry->user_id,
                 'type' => 'waitlist.slot_available',
                 ...NotificationLogService::customerTarget($entry->customer_email, $entry->customer_phone),
-                'subject' => 'Se liberó un lugar el '.$day->toDateString(),
-                'body' => "Hola {$firstName}, se liberó un lugar para {$entry->service->name} el {$day->toDateString()} a las {$time} con {$barber->name}. "
-                    ."Reservalo antes que otro: {$link}",
+                'subject' => 'Se liberó un lugar el '.$day->format('d/m/Y'),
+                'template' => ['waitlist.slot_available', [
+                    'nombre' => MessageTemplates::firstName($entry->customer_name), 'cliente' => (string) $entry->customer_name,
+                    'servicio' => (string) $entry->service->name, 'fecha' => $day->format('d/m/Y'), 'hora' => (string) $time,
+                    'barbero' => (string) $barber->name, 'enlace' => $link,
+                ]],
                 'related_type' => 'waitlist',
                 'related_id' => $entry->id,
                 'meta' => ['link' => $link, 'time' => $time, 'barber_id' => $barber->id],

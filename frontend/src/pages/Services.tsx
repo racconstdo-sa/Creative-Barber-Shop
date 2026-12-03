@@ -6,6 +6,7 @@ import { useAsync } from '../lib/useAsync'
 import { SitePageHero } from '../components/PageHero'
 import { Reveal } from '../components/Reveal'
 import { useSettings } from '../context/SettingsContext'
+import { waLink } from '../data/site'
 
 export function Services() {
   const { site } = useSettings()
@@ -141,14 +142,16 @@ export function Services() {
                 <Link to="/reservar" className="btn-solid text-[9px]">
                   Reservar
                 </Link>
-                <a
-                  href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent(`Hola ${site.name}, tengo una duda sobre los servicios.`)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn-outline text-[9px]"
-                >
-                  Preguntar por WhatsApp
-                </a>
+                {site.whatsapp && (
+                  <a
+                    href={waLink(site.whatsapp, `Hola ${site.name}, tengo una duda sobre los servicios.`)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn-outline text-[9px]"
+                  >
+                    Preguntar por WhatsApp
+                  </a>
+                )}
               </div>
             </div>
           </Reveal>
