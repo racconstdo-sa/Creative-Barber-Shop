@@ -499,6 +499,26 @@ los puertos SMTP.
 
    Si falla, el comando muestra el error que devuelve Resend (clave inválida, dominio sin verificar…).
 
+### Alternativa: Gmail (SMTP)
+
+Sin dominio ni DNS: se usa una cuenta de Gmail con una **contraseña de aplicación** (Cuenta de Google →
+Seguridad → Verificación en 2 pasos → Contraseñas de aplicaciones). Límite aproximado: 500 correos por
+día. El servidor tiene que poder salir por el puerto 587
+(`timeout 5 bash -c '</dev/tcp/smtp.gmail.com/587' && echo abierto`).
+
+```env
+MAIL_MAILER=smtp
+MAIL_HOST=smtp.gmail.com
+MAIL_PORT=587
+MAIL_USERNAME=cuenta@gmail.com
+MAIL_PASSWORD=abcdefghijklmnop     # contraseña de aplicación, sin espacios
+MAIL_FROM_ADDRESS=cuenta@gmail.com # la misma cuenta; otro remitente Gmail lo reescribe
+MAIL_FROM_NAME="Creative Barber Shop"
+```
+
+Se aplica con `docker compose -f docker-compose.prod.yml up -d` y se prueba con `app:test-mail` igual que
+arriba. Error `535 Username and Password not accepted` = contraseña normal en vez de la de aplicación.
+
 Los avisos salen por la cola (`QUEUE_CONNECTION=database`); el worker arranca solo con el contenedor.
 Los que fallan quedan en **Admin → Notificaciones** para reintentarlos. La API key **nunca** va al
 repositorio: solo en el `.env`, que está en `.gitignore`.
