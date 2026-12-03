@@ -44,7 +44,7 @@ describe('reserva', () => {
 
     await waitFor(() => expect(join).toHaveBeenCalled())
     expect(join.mock.calls[0][0]).toMatchObject({
-      service_id: 1, barber_id: null, date: '2026-12-01', customer_name: 'Marta', customer_phone: '4444 1111',
+      service_id: 1, barber_id: null, date: '2026-12-01', customer_name: 'Marta', customer_phone: '+502 4444 1111',
     })
     expect(await screen.findByText(/quedaste en la lista de espera/i)).toBeInTheDocument()
   })
@@ -98,7 +98,7 @@ describe('reserva', () => {
     await userEvent.click(screen.getByRole('button', { name: /confirmar reserva/i }))
 
     await waitFor(() => expect(create).toHaveBeenCalled())
-    expect(create.mock.calls[0][0]).toMatchObject({ customer_name: 'Cliente Demo', customer_phone: '5555 0004' })
+    expect(create.mock.calls[0][0]).toMatchObject({ customer_name: 'Cliente Demo', customer_phone: '+502 5555 0004' })
     expect(await screen.findByText(/turno vinculado a la cuenta de/i)).toHaveTextContent('Cliente Demo')
     tokenStore.clear()
   })

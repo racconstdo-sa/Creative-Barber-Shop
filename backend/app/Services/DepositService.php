@@ -70,8 +70,7 @@ class DepositService
                 'type' => 'appointment.created',
                 ...NotificationLogService::customerTarget($appointment->customer_email, $appointment->customer_phone),
                 'subject' => 'Cita confirmada '.$appointment->code,
-                'body' => "Recibimos tu seña. Cita {$appointment->code} el {$appointment->date->toDateString()} "
-                    .substr((string) $appointment->start_time, 0, 5).". Para verla o agregarla al calendario: {$appointment->manageUrl()}",
+                'template' => ['appointment.deposit_paid', MessageTemplates::appointmentVars($appointment)],
                 'related_type' => 'appointment',
                 'related_id' => $appointment->id,
                 'meta' => ['code' => $appointment->code, 'deposit_cents' => $appointment->deposit_cents],

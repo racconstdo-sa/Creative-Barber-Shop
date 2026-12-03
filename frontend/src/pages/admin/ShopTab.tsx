@@ -4,7 +4,7 @@ import type { FormEvent } from 'react'
 import { PencilSquareIcon, PlusIcon, ShoppingBagIcon, TrashIcon } from '@heroicons/react/24/outline'
 import { useToast } from '../../context/ToastContext'
 import { api, ApiError } from '../../lib/api'
-import { formatMoney } from '../../lib/format'
+import { formatDateTimeFull, formatMoney } from '../../lib/format'
 import type { AdminInventoryMovement, AdminProduct } from '../../types'
 import { Card, EmptyState, Field, FormActions, ImageField, LoadingRows, SectionHeader, Select, Tag, TextArea, Toggle } from './ui'
 
@@ -249,7 +249,7 @@ export function InventoryMovementsPanel() {
             <tbody>
               {items.map((m) => (
                 <tr key={m.id} className="border-b border-bone/5 align-top">
-                  <td className="py-2 pr-2 font-mono text-[10px] text-bone/45 whitespace-nowrap">{m.created_at ? new Date(m.created_at).toLocaleString('es-GT') : '—'}</td>
+                  <td className="py-2 pr-2 font-mono text-[10px] text-bone/45 whitespace-nowrap">{m.created_at ? formatDateTimeFull(m.created_at) : '—'}</td>
                   <td className="py-2 pr-2">{m.product_name || `#${m.product_id}`}</td>
                   <td className="py-2 pr-2 font-mono text-[10px] text-bone/45">{m.type}{m.reason ? ` / ${m.reason}` : ''}</td>
                   <td className={`py-2 pr-2 font-mono text-[10px] ${m.quantity > 0 ? 'text-emerald-300' : 'text-red-300'}`}>{m.quantity > 0 ? `+${m.quantity}` : m.quantity}</td>

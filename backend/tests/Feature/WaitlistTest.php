@@ -74,10 +74,10 @@ class WaitlistTest extends TestCase
         $appointment = Appointment::where('code', $code)->firstOrFail();
         $this->patchJson("/api/admin/appointments/{$appointment->id}", ['status' => 'cancelled'])->assertOk();
 
-        $marta = WaitlistEntry::where('customer_phone', '4444 1111')->firstOrFail();
+        $marta = WaitlistEntry::where('customer_phone', '+502 4444 1111')->firstOrFail();
         $this->assertSame(WaitlistEntry::STATUS_NOTIFIED, $marta->status);
         // La entrada de otro barbero no se avisa por un lugar de Diego.
-        $this->assertSame(WaitlistEntry::STATUS_WAITING, WaitlistEntry::where('customer_phone', '4444 2222')->value('status'));
+        $this->assertSame(WaitlistEntry::STATUS_WAITING, WaitlistEntry::where('customer_phone', '+502 4444 2222')->value('status'));
 
         $log = NotificationLog::where('type', 'waitlist.slot_available')->sole();
         $this->assertStringContainsString('10:00', $log->body);

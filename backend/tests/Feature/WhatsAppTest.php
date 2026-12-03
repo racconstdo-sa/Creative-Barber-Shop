@@ -67,6 +67,28 @@ class WhatsAppTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_cover_notice_goes_with_the_photo_and_plain_ones_without(): void
+    {
+        $this->linked();
+        Http::fake(['whatsapp:3000/send' => Http::response(['queued' => true, 'position' => 1], 202)]);
+
+        $withCover = $this->logFor('55551234');
+        $withCover->update(['meta' => ['whatsapp_cover' => true]]);
+        $plain = $this->logFor('55559999');
+        app(NotificationLogService::class)->attemptSend($withCover->fresh());
+        app(NotificationLogService::class)->attemptSend($plain);
+
+        Http::assertSent(fn (Request $r) => $r['to'] === '50255551234'
+            && $r['image']['mimetype'] === 'image/jpeg'
+            && base64_decode($r['image']['data']) === file_get_contents(resource_path('images/whatsapp-portada.jpg'))
+            && str_contains($r['message'], 'CN-ABC123'));
+        Http::assertSent(fn (Request $r) => $r['to'] === '50255559999' && ! isset($r['image']));
+
+        // Sin foto configurada sale igual, solo texto.
+        config(['services.whatsapp.cover_image' => '/no/existe.jpg']);
+        $this->assertNull(WhatsAppService::image(config('services.whatsapp.cover_image')));
+    }
+
     public function test_service_reports_sent_and_failed(): void
     {
         $this->linked();

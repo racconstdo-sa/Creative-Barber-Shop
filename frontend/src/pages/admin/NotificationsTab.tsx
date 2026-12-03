@@ -4,6 +4,8 @@ import { useToast } from '../../context/ToastContext'
 import { api, ApiError } from '../../lib/api'
 import type { AdminNotificationLog, WhatsAppStatus } from '../../types'
 import { Card, EmptyState, Field, LoadingRows, SectionHeader } from './ui'
+import { formatDateTimeFull } from '../../lib/format'
+import { MessageTemplatesCard } from './MessageTemplatesCard'
 
 const waLabels: Record<string, string> = {
   connected: 'Conectado',
@@ -156,6 +158,7 @@ export function NotificationsTab() {
     <div className="space-y-5">
       <SectionHeader title="Notificaciones" description="Avisos a clientes y barberos por WhatsApp o correo." action={<button type="button" onClick={() => void sendPending()} disabled={busy === 'pending'} className="btn-brass disabled:opacity-40">{busy === 'pending' ? 'Procesando...' : 'Enviar pendientes'}</button>} />
       <WhatsAppCard />
+      <MessageTemplatesCard />
       <Card title="Registro" description="Eventos de citas, pedidos y recordatorios. Podés reintentar envíos fallidos o pendientes.">
         <form onSubmit={(e) => { e.preventDefault(); void load() }} className="mb-4 flex gap-3">
           <div className="flex-1"><Field label="Buscar" value={q} onChange={setQ} placeholder="Tipo, destinatario, asunto..." /></div>
@@ -168,7 +171,7 @@ export function NotificationsTab() {
               <tbody>
                 {items.map((n) => (
                   <tr key={n.id} className="border-b border-bone/5 align-top">
-                    <td className="py-3 pr-2 font-mono text-[10px] text-bone/45 whitespace-nowrap">{n.created_at ? new Date(n.created_at).toLocaleString('es-GT') : '—'}</td>
+                    <td className="py-3 pr-2 font-mono text-[10px] text-bone/45 whitespace-nowrap">{n.created_at ? formatDateTimeFull(n.created_at) : '—'}</td>
                     <td className="py-3 pr-2"><p className="font-medium">{n.type}</p><p className="font-mono text-[10px] text-bone/35">{n.channel}</p></td>
                     <td className="py-3 pr-2 text-bone/60 text-xs break-all">{n.recipient || '—'}</td>
                     <td className={`py-3 pr-2 font-mono text-[10px] uppercase tracking-[0.12em] ${statusTone[n.status] || 'text-bone/60'}`}>

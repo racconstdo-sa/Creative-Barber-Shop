@@ -76,7 +76,7 @@ class WhatsAppService
      * @throws WhatsAppDisconnected si el número no está vinculado
      * @throws RuntimeException      si el teléfono no sirve o el servicio falla
      */
-    public function send(string $phone, string $body, ?string $ref = null): array
+    public function send(string $phone, string $body, ?string $ref = null, ?string $imagePath = null): array
     {
         if (! $this->isConfigured()) {
             throw new RuntimeException('WhatsApp no está configurado.');
@@ -87,7 +87,11 @@ class WhatsAppService
         }
 
         try {
-            $response = $this->client(10)->post('/send', ['to' => $to, 'message' => $body, 'ref' => $ref]);
+            $payload = ['to' => $to, 'message' => $body, 'ref' => $ref];
+            if ($image = self::image($imagePath)) {
+                $payload['image'] = $image; // el texto va como pie de la foto
+            }
+            $response = $this->client(15)->post('/send', $payload);
         } catch (\Illuminate\Http\Client\ConnectionException $e) {
             throw new WhatsAppDisconnected('No se pudo hablar con el servicio de WhatsApp.');
         }
@@ -100,6 +104,25 @@ class WhatsAppService
         }
 
         return ['provider' => 'whatsapp-web', 'position' => $response->json('position')];
+    }
+
+    /**
+     * Foto lista para el servicio (base64). Null si no hay ruta, no existe o no es una imagen
+     * aceptable: en ese caso el mensaje sale igual, solo con texto.
+     *
+     * @return array{mimetype: string, data: string, filename: string}|null
+     */
+    public static function image(?string $path): ?array
+    {
+        if (! $path || ! is_file($path) || ! is_readable($path) || filesize($path) > 4 * 1024 * 1024) {
+            return null;
+        }
+        $mime = mime_content_type($path) ?: '';
+        if (! in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+            return null;
+        }
+
+        return ['mimetype' => $mime, 'data' => base64_encode((string) file_get_contents($path)), 'filename' => basename($path)];
     }
 
     public function logout(): void

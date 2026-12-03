@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\Phone;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
@@ -28,6 +30,12 @@ class Order extends Model
         'paid_at',
         'status',
     ];
+
+    /** Siempre "+502 XXXX XXXX" al guardar. */
+    protected function customerPhone(): Attribute
+    {
+        return Attribute::make(set: fn (?string $value) => Phone::format($value));
+    }
 
     protected function casts(): array
     {

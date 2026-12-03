@@ -26,31 +26,51 @@ export function addDaysISO(iso: string, days: number): string {
   return date.toLocaleDateString('en-CA', { timeZone: GT })
 }
 
-export function formatLongDate(iso: string): string {
-  return parseISODate(iso).toLocaleDateString('es-GT', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-  })
+/**
+ * Fecha como día/mes/año (02/12/2026). Acepta "2026-12-02" o una fecha con hora ISO;
+ * las de con hora se pasan a la hora de Guatemala.
+ */
+export function formatDate(iso?: string | null): string {
+  if (!iso) return ''
+  const plain = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  if (plain) return `${plain[3]}/${plain[2]}/${plain[1]}`
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', { timeZone: GT, day: '2-digit', month: '2-digit', year: 'numeric' })
+      .formatToParts(date)
+      .map((p) => [p.type, p.value]),
+  )
+  return `${parts.day}/${parts.month}/${parts.year}`
 }
 
+/** Día de la semana + fecha: "martes 02/12/2026". */
+export function formatLongDate(iso: string): string {
+  return `${weekdayLong(iso)} ${formatDate(iso)}`
+}
+
+/** Día y mes para tiras de días: "02/12". */
 export function formatShortDate(iso: string): string {
-  return parseISODate(iso).toLocaleDateString('es-GT', {
-    day: '2-digit',
-    month: 'short',
-  })
+  return formatDate(iso).slice(0, 5)
 }
 
 export function weekdayShort(iso: string): string {
   return parseISODate(iso).toLocaleDateString('es-GT', { weekday: 'short' })
 }
 
+export function weekdayLong(iso: string): string {
+  return parseISODate(iso).toLocaleDateString('es-GT', { weekday: 'long' })
+}
+
+/** Solo la fecha (día/mes/año) de una fecha con hora. */
 export function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleDateString('es-GT', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  })
+  return formatDate(iso)
+}
+
+/** Fecha y hora: "02/12/2026 14:35". */
+export function formatDateTimeFull(iso?: string | null): string {
+  if (!iso) return ''
+  return `${formatDate(iso)} ${formatClock(iso)}`
 }
 
 export function durationLabel(minutes: number): string {
@@ -102,5 +122,5 @@ export const cashMethodLabels: Record<string, string> = {
 
 /** Hora local (HH:MM) de una fecha ISO. */
 export function formatClock(iso: string): string {
-  return new Date(iso).toLocaleTimeString('es-GT', { hour: '2-digit', minute: '2-digit', hour12: false })
+  return new Date(iso).toLocaleTimeString('es-GT', { timeZone: GT, hour: '2-digit', minute: '2-digit', hour12: false })
 }

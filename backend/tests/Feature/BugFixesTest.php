@@ -101,7 +101,7 @@ class BugFixesTest extends TestCase
         $this->assertDatabaseHas('notification_logs', [
             'type' => 'appointment.created',
             'channel' => 'whatsapp',
-            'recipient' => '5555 1234',
+            'recipient' => '+502 5555 1234',
             'status' => 'queued',
         ]);
         Http::assertSent(fn (HttpRequest $request) => $request->url() === 'http://whatsapp:3000/send'

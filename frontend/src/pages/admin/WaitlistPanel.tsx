@@ -2,10 +2,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useToast } from '../../context/ToastContext'
 import { api, ApiError } from '../../lib/api'
-import { formatDateTime } from '../../lib/format'
+import { formatDate, formatDateTime } from '../../lib/format'
 import type { AdminWaitlistEntry } from '../../types'
 import { Card, EmptyState, LoadingRows, Tag } from './ui'
 import { waLink } from '../../data/site'
+import { formatPhone } from '../../lib/phone'
 
 const statusText: Record<AdminWaitlistEntry['status'], string> = {
   waiting: 'esperando',
@@ -64,12 +65,12 @@ export function WaitlistPanel() {
                   <Tag tone={e.status === 'notified' ? 'brass' : 'muted'}>{statusText[e.status]}</Tag>
                 </div>
                 <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.12em] text-bone/40">
-                  {e.date}
+                  {formatDate(e.date)}
                   {e.time_from || e.time_to ? ` · ${e.time_from ?? '…'}–${e.time_to ?? '…'}` : ' · cualquier hora'} · {e.service?.name ?? '—'} ·{' '}
                   {e.barber?.name ?? 'cualquier barbero'}
                 </p>
                 <p className="text-xs text-bone/45">
-                  {e.customer_phone}
+                  {formatPhone(e.customer_phone)}
                   {e.customer_email ? ` · ${e.customer_email}` : ''}
                   {e.notified_at ? ` · avisado ${formatDateTime(e.notified_at)}` : ''}
                 </p>

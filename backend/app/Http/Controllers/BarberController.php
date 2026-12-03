@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\MessageTemplates;
 use App\Models\Appointment;
 use App\Models\Barber;
 use App\Models\Redemption;
@@ -132,7 +133,7 @@ class BarberController extends Controller
             'type' => 'appointment.checked_in',
             ...NotificationLogService::customerTarget($appointment->customer_email, $appointment->customer_phone),
             'subject' => 'Cita validada ' . $appointment->code,
-            'body' => "La cita {$appointment->code} fue validada en el panel." . ($points > 0 ? " Se acreditaron {$points} puntos." : ''),
+            'template' => ['appointment.checked_in', MessageTemplates::appointmentVars($appointment) + ['puntos' => $points > 0 ? (string) $points : '']],
             'related_type' => 'appointment',
             'related_id' => $appointment->id,
             'meta' => ['code' => $appointment->code, 'points_awarded' => $points],

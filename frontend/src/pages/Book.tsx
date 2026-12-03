@@ -4,7 +4,8 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon } from '@heroicons/react/24/outline'
 import { QRCodeSVG } from 'qrcode.react'
 import { api, ApiError } from '../lib/api'
-import { durationLabel, formatLongDate, formatMoney, formatShortDate, weekdayShort } from '../lib/format'
+import { durationLabel, formatDate, formatLongDate, formatMoney, weekdayShort } from '../lib/format'
+import { PhoneInput } from '../components/PhoneInput'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { Reveal } from '../components/Reveal'
@@ -379,10 +380,10 @@ export function Book() {
                         {weekdayShort(day.date)}
                       </span>
                       <span className="mt-1 block font-display text-lg font-bold leading-none">
-                        {formatShortDate(day.date).split(' ')[0]}
+                        {day.date.slice(8, 10)}
                       </span>
                       <span className="mt-1 block font-mono text-[8px] uppercase tracking-[0.1em] opacity-50">
-                        {day.closed ? 'cerrado' : formatShortDate(day.date).split(' ')[1]}
+                        {day.closed ? 'cerrado' : formatDate(day.date).slice(3)}
                       </span>
                     </button>
                   ))}
@@ -483,12 +484,10 @@ export function Book() {
                       <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.16em] text-ink/50">
                         Teléfono / WhatsApp *
                       </span>
-                      <input
+                      <PhoneInput
                         required
                         value={form.customer_phone}
-                        onChange={(event) => setForm({ ...form, customer_phone: event.target.value })}
-                        className="field"
-                        placeholder="5555 5555"
+                        onChange={(value) => setForm({ ...form, customer_phone: value })}
                       />
                     </label>
                   </div>
@@ -552,7 +551,7 @@ export function Book() {
               <SummaryLine
                 label="Fecha"
                 value={date ? formatLongDate(date) : undefined}
-                detail={slot ? `${slot} h · ${date ? formatShortDate(date) : ''}` : undefined}
+                detail={slot ? `${slot} h · ${date ? formatDate(date) : ''}` : undefined}
               />
             </div>
 
@@ -821,7 +820,7 @@ function WaitlistJoin({
         </label>
         <label className="block">
           <span className="eyebrow mb-1.5 block">WhatsApp</span>
-          <input required value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" className="field" />
+          <PhoneInput required value={phone} onChange={setPhone} />
         </label>
         <label className="block">
           <span className="eyebrow mb-1.5 block">Desde (opcional)</span>

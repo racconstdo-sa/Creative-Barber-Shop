@@ -29,7 +29,7 @@ class BarberAlertService
 
     public function moved(Appointment $appointment, int $oldBarberId, string $oldDate, string $oldTime): void
     {
-        $old = Carbon::parse($oldDate)->toDateString().' '.substr($oldTime, 0, 5);
+        $old = Carbon::parse($oldDate)->format('d/m/Y').' '.substr($oldTime, 0, 5);
         if ($oldBarberId !== (int) $appointment->barber_id) {
             // Cambió de barbero: al anterior se le libera, al nuevo le llega como turno nuevo.
             $this->send($appointment, $oldBarberId, 'barber.appointment_cancelled', 'Turno reasignado',
@@ -52,7 +52,7 @@ class BarberAlertService
 
     private function when(Appointment $appointment): string
     {
-        return $appointment->date->toDateString().' '.substr((string) $appointment->start_time, 0, 5);
+        return $appointment->date->format('d/m/Y').' '.substr((string) $appointment->start_time, 0, 5);
     }
 
     private function send(Appointment $appointment, int $barberId, string $type, string $subject, string $body): void

@@ -81,12 +81,13 @@ La cámara del escáner QR solo funciona en `https`. Para probar con celulares e
 IP=192.168.0.10   # cambiala por la IP de tu compu en la red (ip addr / ipconfig)
 cd frontend && mkdir -p .certs && openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
   -keyout .certs/dev.key -out .certs/dev.crt -subj "/CN=Creative Barber Shop (desarrollo)" \
-  -addext "subjectAltName=IP:$IP,DNS:localhost,IP:127.0.0.1" && cd ..
+  -addext "subjectAltName=DNS:$IP.nip.io,IP:$IP,DNS:localhost,IP:127.0.0.1" && cd ..
 ```
 
-En el `.env` de la raíz y en `backend/.env`: `APP_URL=https://$IP:5175` y `FRONTEND_URL=https://$IP:5175`;
+En el `.env` de la raíz y en `backend/.env`: `APP_URL=https://$IP.nip.io:5175` y `FRONTEND_URL=https://$IP.nip.io:5175`
+(`$IP.nip.io` es un nombre público que apunta a tu IP local: WhatsApp convierte en enlace los dominios, no una IP);
 en el `.env` de la raíz además `VITE_API_URL=/api` (Vite reenvía `/api` y `/storage` a Laravel).
-Después `docker compose up -d && docker restart cbs-api cbs-web` y abrí `https://$IP:5175` en el celular.
+Después `docker compose up -d && docker restart cbs-api cbs-web` y abrí `https://$IP.nip.io:5175` en el celular.
 El certificado es propio, así que el navegador avisa la primera vez: *Avanzado → Continuar*.
 `frontend/.certs` y los `.env` no se suben al repo.
 
@@ -247,6 +248,31 @@ docker compose -f docker-compose.prod.yml --profile https up -d --build
 - Cabeceras de seguridad, gzip, caché de assets y bloqueo de archivos ocultos están en
   `frontend/nginx.prod.conf`; HSTS lo agrega Caddy.
 - Para actualizar a mano: `git pull && bash deploy/deploy.sh` (las migraciones corren solas).
+
+### Antes de abrir al público (lista)
+
+En el `.env` del servidor:
+
+| Variable | Qué poner | Por qué |
+| --- | --- | --- |
+| `APP_URL` | `https://tudominio.com` (el dominio real, con `https` y sin barra final) | Arma los enlaces que reciben los clientes (`/turno/…`, reseñas, pagos). Con un dominio, WhatsApp los muestra como enlace que se toca; con una IP o con `<IP>.nip.io` solo funcionan dentro del Wi-Fi. `FRONTEND_URL` toma el mismo valor solo. |
+| `WHATSAPP_TOKEN` | Un secreto largo: `openssl rand -hex 24` | Lo comparten la API y el servicio de WhatsApp. Vacío = WhatsApp apagado. |
+| `WHATSAPP_DEFAULT_COUNTRY` | `502` | Código de país para teléfonos de 8 dígitos. |
+| Correo (`MAIL_*`, `RESEND_API_KEY`) | Ver *Correo con Resend* | Respaldo cuando WhatsApp no puede mandar un aviso. |
+
+Después del primer despliegue:
+
+1. **Vincular WhatsApp:** Admin → Notificaciones → escanear el QR con el teléfono de la barbería
+   (una sola vez; la sesión queda en el volumen `whatsapp_data`).
+2. **Probar un aviso:** `docker compose -f docker-compose.prod.yml exec app php artisan app:test-whatsapp 5555XXXX`
+   y hacer una reserva de prueba: tiene que llegar con la foto de portada y el enlace del turno tocable.
+3. **Google:** si se usa el inicio de sesión con Google, agregar `https://tudominio.com` como
+   origen autorizado en la consola de Google (ver *Inicio de sesión con Google*).
+4. **Mensajes y portada:** revisar en Admin → Notificaciones → Mensajes los textos de los avisos y
+   subir la portada de WhatsApp (ver *WhatsApp › Mensajes y portada*).
+
+Lo de *Probar desde el celular* (certificado propio, `<IP>.nip.io`) es solo para desarrollo: en
+producción el certificado lo pone Caddy y no hace falta nada de eso.
 
 ### Despliegue automático (GitHub Actions → VPS)
 
@@ -420,6 +446,20 @@ largo al azar: `openssl rand -hex 24`). `WHATSAPP_SERVICE_URL` lo define cada do
 (`http://whatsapp:3000`). Los teléfonos se normalizan a formato internacional (8 dígitos → `502…`;
 cambialo con `WHATSAPP_DEFAULT_COUNTRY`). Prueba rápida:
 `docker compose exec api php artisan app:test-whatsapp 55551234`.
+
+**Mensajes y portada (Admin → Notificaciones → Mensajes).** Cada aviso a clientes (cita reservada,
+recordatorio, reseña, cumpleaños, pedidos…) tiene un texto editable con datos entre llaves (`{nombre}`,
+`{fecha}`, `{hora}`, `{enlace}`…) y una vista previa estilo WhatsApp. Lo que va entre `[corchetes]` solo se
+manda si sus datos existen (`[ con {barbero}]`). Un mensaje vacío o igual al original vuelve al texto de
+fábrica. Cada uno puede ir *Con portada*: sale como foto con el texto de pie (por defecto solo *Cita
+reservada*). La portada se cambia en la misma pantalla; si no se sube ninguna se usa
+`backend/resources/images/whatsapp-portada.jpg` (o `WHATSAPP_COVER_IMAGE`). Si la foto falta, el aviso sale
+solo con texto. Las plantillas viven en `App\Services\MessageTemplates` (Setting `notification_templates`);
+para un aviso nuevo, agregalo a `CATALOG` y mandalo con `'template' => [clave, datos]` en
+`NotificationLogService::log`.
+
+**Al cambiar código de los avisos en desarrollo**, reiniciá la cola para que tome el código nuevo:
+`docker exec cbs-api php artisan queue:restart` (en producción `deploy.sh` reconstruye el worker).
 
 ## Agenda: horarios, descansos y feriados
 

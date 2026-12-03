@@ -1,3 +1,4 @@
+import { formatPhone, phoneTel } from '../lib/phone'
 import type { HomeButtonKey, SiteAnnouncement, SiteHome, SitePageHero, SitePageKey, SitePages, SiteTextPair, SiteHours, SiteHoursList, SiteLegalContent, SitePalette, SiteSettings } from '../types'
 
 export const defaultPalette: SitePalette = {
@@ -369,8 +370,8 @@ export function toSiteConfig(settings: SiteSettings): SiteConfig {
     scriptAccent: settings.script_accent || defaultSiteSettings.script_accent,
     claim: settings.claim || defaultSiteSettings.claim,
     description: settings.description || defaultSiteSettings.description,
-    phone: settings.phone || defaultSiteSettings.phone,
-    phoneRaw: settings.phone_raw || defaultSiteSettings.phone_raw,
+    phone: formatPhone(settings.phone || defaultSiteSettings.phone),
+    phoneRaw: phoneTel(settings.phone_raw || settings.phone || defaultSiteSettings.phone_raw),
     whatsapp: waNumber(settings.whatsapp || defaultSiteSettings.whatsapp),
     email: settings.email || defaultSiteSettings.email,
     address: settings.address || defaultSiteSettings.address,

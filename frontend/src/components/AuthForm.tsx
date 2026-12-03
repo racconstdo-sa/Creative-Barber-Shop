@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { PhoneInput } from './PhoneInput'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRightIcon } from '@heroicons/react/24/outline'
@@ -151,12 +152,12 @@ export function AuthForm({ allowRegister = true, onSuccess, compact = false }: P
               placeholder="Nombre y apellido"
               required
             />
-            <Field
-              label="Teléfono (opcional)"
-              value={form.phone}
-              onChange={(value) => setForm({ ...form, phone: value })}
-              placeholder="5555 5555"
-            />
+            <label className="block">
+              <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.16em] text-ink/50">
+                Teléfono (opcional)
+              </span>
+              <PhoneInput value={form.phone} onChange={(value) => setForm({ ...form, phone: value })} />
+            </label>
           </>
         )}
 

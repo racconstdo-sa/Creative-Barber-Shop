@@ -5,12 +5,13 @@ import { ArrowPathIcon } from '@heroicons/react/24/outline'
 import { useToast } from '../../context/ToastContext'
 import { NoShowBadge } from '../../components/NoShowBadge'
 import { api, ApiError } from '../../lib/api'
-import { formatMoney, paymentLabels, statusLabel } from '../../lib/format'
+import { formatDate, formatLongDate, formatMoney, paymentLabels, statusLabel } from '../../lib/format'
 import type { AdminAppointment, AdminAppointmentList, AppointmentStatus } from '../../types'
 import { BarberBlocksPanel } from './TeamTab'
 import { WaitlistPanel } from './WaitlistPanel'
 import { ClosuresPanel } from './ClosuresPanel'
 import { Card, EmptyState, Field, LoadingRows, SectionHeader, Select, TextArea } from './ui'
+import { formatPhone } from '../../lib/phone'
 
 export const appointmentStatuses: AppointmentStatus[] = ['pending', 'confirmed', 'completed', 'cancelled', 'no_show']
 
@@ -19,7 +20,7 @@ export function DayAgenda({ date, appointments, barbers }: { date: string; appoi
   const byBarber = (id: number) => appointments.filter((a) => (a.barber_id || 0) === id).sort((a, b) => a.start_time.localeCompare(b.start_time))
   return (
     <div className="space-y-3">
-      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-bone/40">{date} · {appointments.length} cita(s)</p>
+      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-bone/40">{formatDate(date)} · {appointments.length} cita(s)</p>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {cols.map((b) => {
           const items = b.id === 0 ? appointments.filter((a) => !a.barber_id) : byBarber(b.id)
@@ -53,14 +54,14 @@ export function WeekAgenda({ from, to, appointments }: { from: string; to: strin
   for (let i = 0; i < 7; i++) { const d = new Date(start); d.setDate(start.getDate()+i); days.push(d.toLocaleDateString('en-CA')) }
   return (
     <div className="space-y-3">
-      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-bone/40">{from} → {to} · {appointments.length} cita(s)</p>
+      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-bone/40">{formatDate(from)} → {formatDate(to)} · {appointments.length} cita(s)</p>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-7">
         {days.map((day) => {
           const items = appointments.filter((a) => a.date === day).sort((a,b) => a.start_time.localeCompare(b.start_time))
           return (
             <div key={day} className="border border-bone/10">
               <div className="border-b border-bone/10 px-3 py-2">
-                <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-brass">{day}</p>
+                <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-brass">{formatLongDate(day)}</p>
                 <p className="text-[10px] text-bone/40">{items.length} cita(s)</p>
               </div>
               <div className="space-y-2 p-2">
@@ -293,7 +294,7 @@ export function AppointmentsTab() {
             <button type="button" className="btn-outline-light" onClick={() => { const d=new Date(calDate+'T00:00:00'); d.setDate(d.getDate()+(viewMode==='week'?-7:-1)); setCalDate(d.toLocaleDateString('en-CA')) }}>Anterior</button>
             <button type="button" className="btn-outline-light" onClick={() => setCalDate(new Date().toLocaleDateString('en-CA'))}>Hoy</button>
             <button type="button" className="btn-outline-light" onClick={() => { const d=new Date(calDate+'T00:00:00'); d.setDate(d.getDate()+(viewMode==='week'?7:1)); setCalDate(d.toLocaleDateString('en-CA')) }}>Siguiente</button>
-            {viewMode === 'week' && <span className="font-mono text-[10px] text-bone/45">{weekRange.from} → {weekRange.to}</span>}
+            {viewMode === 'week' && <span className="font-mono text-[10px] text-bone/45">{formatDate(weekRange.from)} → {formatDate(weekRange.to)}</span>}
           </div>
         </Card>
       )}
@@ -347,14 +348,14 @@ export function AppointmentsTab() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-bone/35">
-                      {appt.code} · {appt.date} {appt.start_time}–{appt.end_time}
+                      {appt.code} · {formatDate(appt.date)} {appt.start_time}–{appt.end_time}
                     </p>
                     <p className="mt-1 font-display text-lg font-semibold">
                       {appt.customer_name}
                       <NoShowBadge count={appt.customer_no_shows} />
                     </p>
                     <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-bone/35">
-                      {appt.customer_phone || '—'} {appt.customer_email ? `· ${appt.customer_email}` : ''} · {appt.barber?.name || '—'} · {appt.service?.name || '—'}
+                      {formatPhone(appt.customer_phone) || '—'} {appt.customer_email ? `· ${appt.customer_email}` : ''} · {appt.barber?.name || '—'} · {appt.service?.name || '—'}
                     </p>
                     <p className="mt-1 text-xs text-bone/45">
                       {formatMoney(appt.price_cents)} · Esperados {appt.points_expected} pts · Acreditados {appt.points_awarded} pts

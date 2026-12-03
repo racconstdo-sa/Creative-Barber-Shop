@@ -21,6 +21,8 @@ export default defineConfig({
     host: true,
     port: 5173,
     strictPort: true,
+    // <IP>.nip.io apunta a la IP local con un nombre de dominio: WhatsApp no vuelve enlace una IP pelada.
+    allowedHosts: ['.nip.io'],
     https,
     proxy: {
       '/api': { target: apiTarget, changeOrigin: true },

@@ -35,9 +35,20 @@ class NotificationLogService
         return ['channel' => 'system', 'recipient' => null, 'fallback_email' => null];
     }
 
+    /**
+     * Registra el aviso y lo manda en segundo plano. Con 'template' => [clave, datos] el
+     * cuerpo sale de la plantilla editable (ver MessageTemplates) en vez de 'body'.
+     */
     public function log(array $attributes): ?NotificationLog
     {
         try {
+            if (isset($attributes['template'])) {
+                [$key, $vars] = $attributes['template'];
+                unset($attributes['template']);
+                $message = MessageTemplates::apply($key, $vars);
+                $attributes['body'] = $message['body'];
+                $attributes['meta'] = array_merge($attributes['meta'] ?? [], $message['meta']);
+            }
             $log = NotificationLog::create($attributes + ['status' => $attributes['status'] ?? 'logged']);
             if (in_array($log->channel, ['email', 'whatsapp'], true)) {
                 SendNotification::dispatch($log->id)->afterCommit();
@@ -105,7 +116,9 @@ class NotificationLogService
         }
 
         try {
-            $result = $whatsapp->send($to, (string) ($log->body ?? $log->subject), (string) $log->id);
+            // Con meta.whatsapp_cover el aviso sale como foto de portada con el texto de pie.
+            $image = ($log->meta['whatsapp_cover'] ?? false) ? MessageTemplates::coverPath() : null;
+            $result = $whatsapp->send($to, (string) ($log->body ?? $log->subject), (string) $log->id, $image);
         } catch (WhatsAppDisconnected $e) {
             if ($this->fallBackToEmail($log, 'whatsapp_disconnected')) return;
             // Al volver a vincular el número se reintenta solo (ver handleServiceStatus).

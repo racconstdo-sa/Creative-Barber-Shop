@@ -37,7 +37,7 @@ class ReportController extends Controller
                 foreach ($rows as $a) {
                     fputcsv($out, [
                         $a->code,
-                        $a->date?->toDateString(),
+                        $a->date?->format('d/m/Y'),
                         substr((string) $a->start_time, 0, 5),
                         substr((string) $a->end_time, 0, 5),
                         $a->status,
@@ -52,7 +52,7 @@ class ReportController extends Controller
                         $a->payment_reference,
                         $a->points_expected,
                         $a->points_awarded,
-                        $a->checked_in_at?->toDateTimeString(),
+                        $a->checked_in_at?->format('d/m/Y H:i'),
                         $a->notes,
                         $a->user_id,
                     ]);

@@ -2,9 +2,10 @@
 import { useEffect, useState } from 'react'
 import { useToast } from '../../context/ToastContext'
 import { api, ApiError } from '../../lib/api'
-import { formatClock, formatDateTime, todayISO } from '../../lib/format'
+import { formatClock, formatDate, formatDateTime, todayISO } from '../../lib/format'
 import type { AdminBarber, RedemptionFilters, RedemptionsPage, StaffRedemption } from '../../types'
 import { Card, EmptyState, Field, LoadingRows, Select, Tag } from './ui'
+import { formatPhone } from '../../lib/phone'
 
 const statusLabels: Record<StaffRedemption['status'], string> = {
   pending: 'Pendiente',
@@ -139,14 +140,14 @@ export function RedemptionsPanel() {
                   </div>
                   <p className="mt-1 text-xs text-bone/55">
                     {r.customer_name ?? 'Cliente'}
-                    {r.customer_phone ? ` · ${r.customer_phone}` : ''}
+                    {r.customer_phone ? ` · ${formatPhone(r.customer_phone)}` : ''}
                   </p>
                   <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.12em] text-bone/35">
                     {r.code} · {r.points_spent} pts
                     {r.status === 'used' && r.used_at
                       ? ` · entregado ${formatDateTime(r.used_at)} ${formatClock(r.used_at)} · ${r.barber_name ?? r.used_by_name ?? 'sin barbero registrado'}`
                       : r.created_at
-                        ? ` · canjeado ${formatDateTime(r.created_at)}${r.status === 'pending' && r.expires_at ? ` · vence ${r.expires_at}` : ''}`
+                        ? ` · canjeado ${formatDateTime(r.created_at)}${r.status === 'pending' && r.expires_at ? ` · vence ${formatDate(r.expires_at)}` : ''}`
                         : ''}
                   </p>
                 </div>

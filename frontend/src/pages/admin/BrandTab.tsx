@@ -8,6 +8,7 @@ import { defaultHomeButtons, defaultPalette, normalizeHome, normalizePages, norm
 import { api, ApiError } from '../../lib/api'
 import type { CustomerRules, HomeButtonKey, SiteHours, SiteHoursList, SitePalette, SiteHome, SitePageKey, SitePages, SiteTextPair, SiteSettings } from '../../types'
 import { Card, Field, IconButton, ImageField, TextArea, Toggle, clampInt } from './ui'
+import { phoneTel } from '../../lib/phone'
 
 export const defaultCustomerRules: CustomerRules = { no_show_limit: 3, no_show_window_days: 180, comeback_days: 28, review_request_hours: 2, birthday_points: 0 }
 
@@ -455,15 +456,8 @@ export function BrandTab() {
 
       <Card title="Contacto y ubicación" description="Teléfono, correo, dirección y enlaces de mapa.">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Teléfono visible" value={draft.phone} onChange={(value) => set({ phone: value })} required />
-          <Field
-            label="Teléfono para enlaces"
-            value={draft.phone_raw}
-            onChange={(value) => set({ phone_raw: value })}
-            hint="Sin espacios ni guiones. Ej. +50222220909"
-            required
-          />
-          <Field label="WhatsApp" value={draft.whatsapp} onChange={(value) => set({ whatsapp: value })} required />
+          <Field label="Teléfono" type="tel" value={draft.phone} onChange={(value) => set({ phone: value, phone_raw: phoneTel(value) })} required />
+          <Field label="WhatsApp" type="tel" value={draft.whatsapp} onChange={(value) => set({ whatsapp: value })} required />
           <Field label="Correo" type="email" value={draft.email} onChange={(value) => set({ email: value })} required />
           <Field label="Dirección" value={draft.address} onChange={(value) => set({ address: value })} required />
           <Field label="Ciudad" value={draft.city} onChange={(value) => set({ city: value })} required />

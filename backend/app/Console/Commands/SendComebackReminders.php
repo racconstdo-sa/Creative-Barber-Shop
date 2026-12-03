@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\MessageTemplates;
 use App\Models\Appointment;
 use App\Models\NotificationLog;
 use App\Models\Setting;
@@ -79,15 +80,16 @@ class SendComebackReminders extends Command
                 'barber' => $last->barber?->is_active ? $last->barber->slug : null,
             ]);
             $link = $site.'/reservar'.($query ? '?'.http_build_query($query) : '');
-            $who = $last->barber?->name ? " con {$last->barber->name}" : '';
-            $firstName = trim(explode(' ', (string) $user->name)[0]);
 
             $notifications->log([
                 'user_id' => $user->id,
                 'type' => 'appointment.comeback',
                 ...NotificationLogService::customerTarget($user->email, $user->phone),
                 'subject' => '¿Repetimos? Ya te toca el corte',
-                'body' => "Hola {$firstName}, ya pasaron {$days} días desde tu último corte. Reservá tu próxima cita{$who}: {$link}\n\nSi no querés recibir este aviso, apagalo en Mi cuenta.",
+                'template' => ['appointment.comeback', [
+                    'nombre' => MessageTemplates::firstName($user->name), 'cliente' => (string) $user->name,
+                    'dias' => (string) $days, 'barbero' => (string) ($last->barber?->name ?? ''), 'enlace' => $link,
+                ]],
                 'related_type' => 'appointment',
                 'related_id' => $last->id,
                 'meta' => ['last_date' => $lastDate, 'link' => $link],

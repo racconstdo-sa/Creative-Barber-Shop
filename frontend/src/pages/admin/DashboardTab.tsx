@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ArrowPathIcon } from '@heroicons/react/24/outline'
 import { useToast } from '../../context/ToastContext'
 import { api, ApiError } from '../../lib/api'
-import { formatMoney, statusLabel } from '../../lib/format'
+import { formatDate, formatMoney, statusLabel } from '../../lib/format'
 import type { AdminDashboard } from '../../types'
 import { Card, EmptyState, LoadingRows, SectionHeader, Tag, formatLongDateSafe } from './ui'
 
@@ -45,7 +45,7 @@ export function DashboardTab() {
     <div className="space-y-5">
       <SectionHeader
         title="Resumen"
-        description={`Hoy ${formatLongDateSafe(data.date)} · Semana ${data.week.start} a ${data.week.end}`}
+        description={`Hoy ${formatLongDateSafe(data.date)} · Semana ${formatDate(data.week.start)} a ${formatDate(data.week.end)}`}
         action={
           <button type="button" onClick={() => void load()} className="btn-outline-light">
             <ArrowPathIcon className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />

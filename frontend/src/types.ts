@@ -657,6 +657,29 @@ export type WhatsAppStatus = {
   error?: string
 }
 
+/** Admin › Notificaciones › Mensajes. */
+export type MessageTemplate = {
+  key: string
+  label: string
+  group: string
+  when: string
+  vars: { name: string; description: string }[]
+  body: string
+  default_body: string
+  customized: boolean
+  cover: boolean
+}
+
+export type MessageTemplateSettings = {
+  /** Portada subida desde el panel; null = la de fábrica. */
+  cover_image: string | null
+  /** Cambia cuando cambia la portada: /notification-cover?v=… */
+  cover_version: string
+  has_cover: boolean
+  max_length: number
+  templates: MessageTemplate[]
+}
+
 export type AdminInventoryMovement = {
   id: number
   product_id: number

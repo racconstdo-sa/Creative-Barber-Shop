@@ -5,6 +5,7 @@ import { useToast } from '../../context/ToastContext'
 import { api, ApiError } from '../../lib/api'
 import type { AdminBarber, AdminPermissionsPayload, AdminUser } from '../../types'
 import { Card, EmptyState, Field, LoadingRows, SectionHeader } from './ui'
+import { formatPhone } from '../../lib/phone'
 
 export const roleLabels: Record<string, string> = { client: 'Cliente', barber: 'Barbero', receptionist: 'Recepción', admin: 'Admin' }
 
@@ -153,7 +154,7 @@ export function UsersTab() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="font-medium">{u.name} <span className="font-mono text-[10px] text-bone/35">ID {u.id}</span></p>
-                    <p className="text-xs text-bone/55">{u.email}{u.phone ? ` · ${u.phone}` : ''}</p>
+                    <p className="text-xs text-bone/55">{u.email}{u.phone ? ` · ${formatPhone(u.phone)}` : ''}</p>
                     <p className="mt-1 text-[11px] text-bone/45">{u.permissions.includes('*') ? 'Acceso total' : u.permissions.join(', ') || 'Sin permisos de panel'}</p>
                     {u.role === 'barber' && !u.barber_id && (
                       <p className="mt-1 text-[11px] text-amber-200/80">Sin barbero vinculado: en /panel no ve ninguna agenda.</p>

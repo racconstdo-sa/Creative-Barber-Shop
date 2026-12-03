@@ -3,7 +3,9 @@
 //
 //   GET  /status                   → { status, qr, me, queue }
 //                                    status: starting | qr_pending | connected | disconnected
-//   POST /send {to, message, ref}  → 202 { queued, position }   (409 si no hay sesión)
+//   POST /send {to, message, ref, image?}  → 202 { queued, position }   (409 si no hay sesión)
+//                                    image: { mimetype, data (base64), filename } → sale como
+//                                    foto con el mensaje de pie (si la foto falla, solo texto)
 //   POST /logout                   → desvincula el número y genera un QR nuevo
 //
 // Los mensajes no salen al instante: van a una cola que manda uno a la vez, con una
@@ -11,17 +13,22 @@
 // parezca un envío masivo. La cola se guarda en disco y sobrevive a un reinicio.
 // Cuando un mensaje sale (o falla) se avisa al backend en WEBHOOK_URL con su ref.
 import fs from 'node:fs'
+import crypto from 'node:crypto'
 import express from 'express'
 import QRCode from 'qrcode'
 import wweb from 'whatsapp-web.js'
 
-const { Client, LocalAuth } = wweb
+const { Client, LocalAuth, MessageMedia } = wweb
 
 const TOKEN = process.env.WHATSAPP_TOKEN ?? ''
 const WEBHOOK_URL = process.env.WEBHOOK_URL ?? ''
 const PORT = Number(process.env.PORT ?? 3000)
 const DATA_DIR = process.env.DATA_DIR ?? '/data'
 const QUEUE_FILE = `${DATA_DIR}/queue.json`
+// Las fotos se guardan aparte (una vez por contenido) para no inflar la cola.
+const MEDIA_DIR = `${DATA_DIR}/media`
+fs.mkdirSync(MEDIA_DIR, { recursive: true })
+const IMAGE_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }
 
 const num = (name, fallback) => {
   const value = Number(process.env[name])
@@ -117,8 +124,33 @@ async function deliver(item) {
     await sleep(Math.min(1500 + item.message.length * 35, 7000))
     await chat.clearState()
   } catch { /* si no se puede mostrar "escribiendo" se manda igual */ }
-  const sent = await client.sendMessage(id._serialized, item.message)
+  const media = loadImage(item.image)
+  const sent = media
+    ? await client.sendMessage(id._serialized, media, { caption: item.message })
+    : await client.sendMessage(id._serialized, item.message)
   return sent?.id?._serialized ?? null
+}
+
+/** Guarda la foto y devuelve su referencia para la cola, o null si no sirve. */
+function storeImage(image) {
+  const ext = IMAGE_TYPES[image?.mimetype]
+  if (!ext || typeof image.data !== 'string' || !image.data) return null
+  const bytes = Buffer.from(image.data, 'base64')
+  if (!bytes.length) return null
+  const file = `${crypto.createHash('sha1').update(bytes).digest('hex')}.${ext}`
+  if (!fs.existsSync(`${MEDIA_DIR}/${file}`)) fs.writeFileSync(`${MEDIA_DIR}/${file}`, bytes)
+  return { file, mimetype: image.mimetype, filename: String(image.filename ?? `portada.${ext}`).slice(0, 100) }
+}
+
+function loadImage(ref) {
+  if (!ref?.file) return null
+  try {
+    const data = fs.readFileSync(`${MEDIA_DIR}/${ref.file}`).toString('base64')
+    return new MessageMedia(ref.mimetype, data, ref.filename)
+  } catch (e) {
+    console.warn('No se encontró la foto, sale solo el texto:', e.message)
+    return null
+  }
 }
 
 async function worker() {
@@ -168,7 +200,26 @@ async function worker() {
 }
 
 // ── Cliente de WhatsApp ─────────────────────────────────────────────────────
+/**
+ * Chromium deja un candado en el perfil (SingletonLock) con el nombre del contenedor.
+ * Al recrear el contenedor el nombre cambia y se niega a abrir la sesión guardada;
+ * como en cada contenedor corre un solo Chromium, se borra antes de arrancar.
+ */
+function clearProfileLocks(dir) {
+  let entries = []
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return }
+  for (const entry of entries) {
+    const path = `${dir}/${entry.name}`
+    if (entry.name.startsWith('Singleton')) {
+      try { fs.rmSync(path, { force: true }) } catch { /* se intenta igual */ }
+    } else if (entry.isDirectory() && !entry.isSymbolicLink()) {
+      if (entry.name.startsWith('session')) clearProfileLocks(path)
+    }
+  }
+}
+
 function start() {
+  clearProfileLocks(`${DATA_DIR}/session`)
   client = new Client({
     authStrategy: new LocalAuth({ dataPath: `${DATA_DIR}/session` }),
     puppeteer: {
@@ -212,7 +263,7 @@ async function restart(delay = 5000) {
 
 // ── API interna ─────────────────────────────────────────────────────────────
 const app = express()
-app.use(express.json({ limit: '64kb' }))
+app.use(express.json({ limit: '6mb' })) // por las fotos en base64
 app.use((req, res, next) => {
   if (!TOKEN || req.get('X-Whatsapp-Token') !== TOKEN) return res.status(401).json({ message: 'Token inválido.' })
   next()
@@ -241,7 +292,12 @@ app.post('/send', (req, res) => {
   const existing = ref ? queue.findIndex((item) => item.ref === ref) : -1
   if (existing >= 0) return res.status(202).json({ queued: true, position: existing + 1 })
 
-  queue.push({ ref, to, message: message.slice(0, 4000), tries: 0, added_at: Date.now() })
+  let image = null
+  if (req.body?.image) {
+    try { image = storeImage(req.body.image) } catch (e) { console.warn('No se pudo guardar la foto:', e.message) }
+  }
+
+  queue.push({ ref, to, message: message.slice(0, 4000), image, tries: 0, added_at: Date.now() })
   saveQueue()
   res.status(202).json({ queued: true, position: queue.length })
 })

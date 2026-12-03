@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\MessageTemplates;
 use App\Models\LoyaltyTransaction;
 use App\Models\NotificationLog;
 use App\Models\Setting;
@@ -47,14 +48,15 @@ class SendBirthdayGreetings extends Command
                 LoyaltyTransaction::create(['user_id' => $user->id, 'points' => $points, 'reason' => 'Regalo de cumpleaños']);
             }
 
-            $first = trim(explode(' ', (string) $user->name)[0]);
             $notifications->log([
                 'user_id' => $user->id,
                 'type' => 'birthday',
                 ...NotificationLogService::customerTarget($user->email, $user->phone),
-                'subject' => "¡Feliz cumpleaños, {$first}!",
-                'body' => "¡Feliz cumpleaños, {$first}! De parte de todo {$name}."
-                    .($points > 0 ? " Te regalamos {$points} puntos para tu próximo canje." : ''),
+                'subject' => "¡Feliz cumpleaños, ".MessageTemplates::firstName($user->name)."!",
+                'template' => ['birthday', [
+                    'nombre' => MessageTemplates::firstName($user->name), 'cliente' => (string) $user->name,
+                    'negocio' => $name, 'puntos' => $points > 0 ? (string) $points : '',
+                ]],
                 'meta' => ['points' => $points],
             ]);
             $sent++;

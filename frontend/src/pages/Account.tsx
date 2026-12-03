@@ -10,8 +10,9 @@ import {
 } from '@heroicons/react/24/outline'
 import { QRCodeSVG } from 'qrcode.react'
 import { AddToCalendar } from '../components/AddToCalendar'
+import { DateInput } from '../components/DateInput'
 import { api, ApiError } from '../lib/api'
-import { formatDateTime, formatLongDate, formatMoney, statusLabel, statusTone } from '../lib/format'
+import { formatDateTime, formatLongDate, formatMoney, formatShortDate, statusLabel, statusTone, weekdayLong } from '../lib/format'
 import { canUseBarberPanel } from '../lib/permissions'
 import { isNetworkError, readOffline, saveOffline } from '../lib/offlineCache'
 import { useAuth } from '../context/AuthContext'
@@ -89,6 +90,8 @@ function Dashboard({ onLogout }: { onLogout: () => Promise<void> }) {
   })
   const [busy, setBusy] = useState<string | null>(null)
   const [rescheduling, setRescheduling] = useState<Appointment | null>(null)
+  const [birthday, setBirthday] = useState(user?.birthday ?? '')
+  useEffect(() => setBirthday(user?.birthday ?? ''), [user?.birthday])
 
   const load = useCallback(async () => {
     try {
@@ -368,18 +371,18 @@ function Dashboard({ onLogout }: { onLogout: () => Promise<void> }) {
             <span>
               <strong className="text-ink">Tu cumpleaños</strong> (opcional): ese día te saludamos{site.name ? ` desde ${site.name}` : ''}.
             </span>
-            <input
-              type="date"
-              aria-label="Fecha de cumpleaños"
-              defaultValue={user?.birthday ?? ''}
-              max={new Date().toISOString().slice(0, 10)}
-              disabled={busy === 'prefs' || !!offlineSince}
-              onBlur={(event) => {
-                const value = event.target.value || null
-                if (value !== (user?.birthday ?? null)) void savePreference({ birthday: value })
-              }}
-              className="field max-w-[180px]"
-            />
+            <div className="w-[190px]">
+              <DateInput
+                ariaLabel="Fecha de cumpleaños"
+                value={birthday}
+                max={new Date().toISOString().slice(0, 10)}
+                disabled={busy === 'prefs' || !!offlineSince}
+                onChange={(value) => {
+                  setBirthday(value)
+                  if ((value || null) !== (user?.birthday ?? null)) void savePreference({ birthday: value || null })
+                }}
+              />
+            </div>
           </div>
 
           <div className="mt-8 flex gap-1 overflow-x-auto border-b border-ink/15 no-scrollbar">
@@ -1041,8 +1044,8 @@ function RescheduleModal({
                           : 'cursor-not-allowed border-ink/10 text-ink/25'
                     }`}
                   >
-                    {formatLongDate(day.date).split(',')[0]}
-                    <span className="ml-1 text-[9px] opacity-70">{day.date.slice(8)}</span>
+                    {weekdayLong(day.date)}
+                    <span className="ml-1 text-[9px] opacity-70">{formatShortDate(day.date)}</span>
                   </button>
                 ))}
               </div>

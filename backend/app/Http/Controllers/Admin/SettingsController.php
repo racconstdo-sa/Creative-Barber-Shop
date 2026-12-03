@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Rules\GuatemalaPhone;
+use App\Support\Phone;
 use App\Models\Setting;
 use Illuminate\Http\Request;
 
@@ -89,9 +91,9 @@ class SettingsController extends AdminController
             'script_accent' => ['nullable', 'string', 'max:60'],
             'claim' => ['nullable', 'string', 'max:200'],
             'description' => ['nullable', 'string', 'max:400'],
-            'phone' => ['required', 'string', 'max:40'],
-            'phone_raw' => ['required', 'string', 'max:40'],
-            'whatsapp' => ['required', 'string', 'max:30'],
+            'phone' => ['required', 'string', 'max:40', new GuatemalaPhone],
+            'phone_raw' => ['nullable', 'string', 'max:40'],
+            'whatsapp' => ['required', 'string', 'max:30', new GuatemalaPhone],
             'email' => ['required', 'email', 'max:120'],
             'address' => ['required', 'string', 'max:160'],
             'city' => ['required', 'string', 'max:80'],
@@ -226,6 +228,11 @@ class SettingsController extends AdminController
         } else {
             $data['legal'] = $current['legal'] ?? [];
         }
+
+        // Teléfonos siempre +502: el visible con espacios, el de enlaces y el de WhatsApp sin ellos.
+        $data['phone'] = Phone::format($data['phone']);
+        $data['phone_raw'] = Phone::raw($data['phone']);
+        $data['whatsapp'] = ltrim((string) Phone::raw($data['whatsapp']), '+');
 
         $site = Setting::saveSite($data);
         $this->audit($request, 'settings.updated', 'setting', null, 'site', $current, $site);

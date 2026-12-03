@@ -9,6 +9,8 @@ return [
         'service_url' => env('WHATSAPP_SERVICE_URL'), // en Docker: http://whatsapp:3000
         'token' => env('WHATSAPP_TOKEN'), // el mismo que usa el servicio
         'default_country' => env('WHATSAPP_DEFAULT_COUNTRY', '502'),
+        // Foto que acompaña a los avisos con portada (p. ej. la cita reservada). Vacío = solo texto.
+        'cover_image' => env('WHATSAPP_COVER_IMAGE', resource_path('images/whatsapp-portada.jpg')),
     ],
     // Pagos en línea (seña al reservar). Claves en app.recurrente.com → Desarrolladores y API.
     'recurrente' => [

@@ -37,6 +37,7 @@ use App\Http\Controllers\Admin\ReviewController as AdminReviewController;
 use App\Http\Controllers\WaitlistController;
 use App\Http\Controllers\Admin\WaitlistController as AdminWaitlistController;
 use App\Http\Controllers\Admin\WhatsAppController as AdminWhatsAppController;
+use App\Http\Controllers\Admin\MessageTemplateController as AdminMessageTemplateController;
 use App\Http\Controllers\WhatsAppEventsController;
 use Illuminate\Support\Facades\Route;
 
@@ -67,6 +68,8 @@ Route::get('/gift-cards/{code}', [GiftCardController::class, 'show'])->middlewar
 Route::post('/webhooks/recurrente', RecurrenteWebhookController::class)->middleware('throttle:120,1');
 // Avisos del servicio interno de WhatsApp (red de Docker, con token).
 Route::post('/whatsapp/events', WhatsAppEventsController::class)->middleware('throttle:600,1');
+// Foto de portada de los avisos por WhatsApp (para verla en el panel; es una foto del local, no datos).
+Route::get('/notification-cover', [AdminMessageTemplateController::class, 'cover'])->middleware('throttle:60,1');
 
 Route::get('/reviews', [ReviewController::class, 'index']);
 Route::get('/reviews/{token}', [ReviewController::class, 'show'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:30,1');
@@ -152,6 +155,8 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::put('/settings', [AdminSettingsController::class, 'update']);
             Route::get('/whatsapp', [AdminWhatsAppController::class, 'show']);
             Route::post('/whatsapp/logout', [AdminWhatsAppController::class, 'logout']);
+            Route::get('/notification-templates', [AdminMessageTemplateController::class, 'show']);
+            Route::put('/notification-templates', [AdminMessageTemplateController::class, 'update']);
         });
         Route::middleware('permission:settings.manage,catalog.manage')->group(function () {
             Route::post('/uploads', [AdminUploadController::class, 'store']);

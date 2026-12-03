@@ -4,6 +4,7 @@ import { formatMoney } from '../lib/format'
 import type { BarberClientLookup } from '../types'
 import { emptyPayment, PaymentPicker, paymentReady } from './PaymentPicker'
 import type { PaymentDraft } from './PaymentPicker'
+import { formatPhone } from '../lib/phone'
 
 export type WalkInChoice = { serviceId: number; extraIds: number[]; barberId?: number; payment: PaymentDraft }
 
@@ -52,7 +53,7 @@ export function WalkInDialog({
         <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-brass">Cliente sin cita · {client.member_code}</p>
         <h2 id="walkin-title" className="mt-2 font-display text-2xl font-extrabold tracking-tight">{client.name}</h2>
         <p className="mt-1 font-mono text-[11px] text-bone/50">
-          {client.points} pts{client.phone ? ` · ${client.phone}` : ''}
+          {client.points} pts{client.phone ? ` · ${formatPhone(client.phone)}` : ''}
         </p>
 
         {today && (

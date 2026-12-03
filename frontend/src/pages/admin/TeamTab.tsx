@@ -6,6 +6,7 @@ import { useToast } from '../../context/ToastContext'
 import { api, ApiError } from '../../lib/api'
 import type { AdminBarber, AdminBarberBlock } from '../../types'
 import { Card, EmptyState, Field, FormActions, ImageField, LoadingRows, SectionHeader, Tag, TextArea, Toggle, dayLabels } from './ui'
+import { formatDate } from '../../lib/format'
 
 export type BarberDraft = {
   name: string
@@ -280,7 +281,7 @@ export function BarberBlocksPanel({ barbers }: { barbers: Array<Pick<AdminBarber
               <div>
                 <p className="font-medium">{b.barber_name || `Barbero #${b.barber_id}`}</p>
                 <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-bone/40">
-                  {b.date} · {b.start_time && b.end_time ? `${b.start_time}–${b.end_time}` : 'Día completo'}
+                  {formatDate(b.date)} · {b.start_time && b.end_time ? `${b.start_time}–${b.end_time}` : 'Día completo'}
                   {b.reason ? ` · ${b.reason}` : ''}
                 </p>
               </div>
