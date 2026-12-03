@@ -99,3 +99,8 @@ export const cashMethodLabels: Record<string, string> = {
   card: 'Tarjeta',
   transfer: 'Transferencia',
 }
+
+/** Hora local (HH:MM) de una fecha ISO. */
+export function formatClock(iso: string): string {
+  return new Date(iso).toLocaleTimeString('es-GT', { hour: '2-digit', minute: '2-digit', hour12: false })
+}

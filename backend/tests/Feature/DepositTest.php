@@ -48,7 +48,7 @@ class DepositTest extends TestCase
 
     private function book(?string $date = null)
     {
-        return $this->postJson('/api/appointments', [
+        return $this->bookAppointment([
             'service_id' => Service::where('slug', 'corte-clasico')->value('id'),
             'barber_id' => Barber::where('slug', 'diego-marroquin')->value('id'),
             'date' => $date ?? Carbon::tomorrow()->toDateString(),

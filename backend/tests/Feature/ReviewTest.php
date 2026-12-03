@@ -28,7 +28,7 @@ class ReviewTest extends TestCase
 
         $diego = Barber::where('slug', 'diego-marroquin')->firstOrFail();
         $diego->update(['work_days' => [0, 1, 2, 3, 4, 5, 6]]);
-        $code = $this->postJson('/api/appointments', [
+        $code = $this->bookAppointment([
             'service_id' => Service::where('slug', 'corte-clasico')->value('id'),
             'barber_id' => $diego->id,
             'date' => Carbon::today()->toDateString(),
@@ -39,7 +39,7 @@ class ReviewTest extends TestCase
 
         Sanctum::actingAs(User::where('email', 'diego@creativebarbershop.test')->firstOrFail());
         Carbon::setTestNow(Carbon::parse('2026-11-19 11:00:00', config('app.timezone')));
-        $this->postJson('/api/barber/checkin', ['code' => $code])->assertOk();
+        $this->postJson('/api/barber/checkin', ['payment_method' => 'cash', 'code' => $code])->assertOk();
         $this->appointment = Appointment::where('code', $code)->firstOrFail();
     }
 

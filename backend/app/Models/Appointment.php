@@ -16,6 +16,9 @@ class Appointment extends Model
     /** Medios de pago que entran a la caja (dinero que se recibe ese día). */
     const PAYMENT_METHODS = ['cash', 'card', 'transfer'];
 
+    /** Medios que piden el N.º de comprobante (autorización de la tarjeta o de la transferencia). */
+    const REFERENCE_METHODS = ['card', 'transfer'];
+
     /** Además: prepagos ya cobrados antes (paquete o tarjeta de regalo). */
     const PREPAID_METHODS = ['package', 'gift_card'];
 
@@ -37,6 +40,7 @@ class Appointment extends Model
         'deposit_checkout_url',
         'deposit_paid_at',
         'payment_method',
+        'payment_reference',
         'paid_cents',
         'tip_cents',
         'commission_percent',
@@ -45,6 +49,7 @@ class Appointment extends Model
         'customer_package_id',
         'gift_card_id',
         'status',
+        'walk_in',
         'auto_closed',
         'checked_in_at',
         'points_awarded',
@@ -58,6 +63,7 @@ class Appointment extends Model
             'date' => 'date',
             'checked_in_at' => 'datetime',
             'auto_closed' => 'boolean',
+            'walk_in' => 'boolean',
             'price_cents' => 'integer',
             'paid_cents' => 'integer',
             'tip_cents' => 'integer',
@@ -175,6 +181,12 @@ class Appointment extends Model
         return $this->belongsTo(User::class);
     }
 
+    /** Servicios agregados en la barbería. price_cents ya los incluye. */
+    public function extras()
+    {
+        return $this->hasMany(AppointmentExtra::class)->orderBy('id');
+    }
+
     public function review()
     {
         return $this->hasOne(Review::class);
@@ -218,10 +230,14 @@ class Appointment extends Model
         }
     }
 
+    /**
+     * Turno vigente para Mi cuenta (y su QR): de hoy en adelante. Los de hoy siguen vigentes
+     * todo el día aunque ya haya pasado la hora: el barbero escanea el QR al terminar el corte
+     * y el check-in se acepta durante todo el día del turno.
+     */
     public function isUpcoming(): bool
     {
-        return $this->date->isFuture()
-            || ($this->date->isToday() && $this->start_time >= now()->format('H:i:s'));
+        return $this->date->isFuture() || $this->date->isToday();
     }
 
     public function toPublicArray(): array
@@ -230,6 +246,7 @@ class Appointment extends Model
             'code' => $this->code,
             'status' => $this->status,
             'auto_closed' => (bool) $this->auto_closed,
+            'walk_in' => (bool) $this->walk_in,
             'date' => $this->date?->toDateString(),
             'start_time' => substr((string) $this->start_time, 0, 5),
             'end_time' => substr((string) $this->end_time, 0, 5),
@@ -240,6 +257,7 @@ class Appointment extends Model
             'points_expected' => (int) $this->points_expected,
             'checked_in_at' => $this->checked_in_at?->toIso8601String(),
             'payment_method' => $this->payment_method,
+            'payment_reference' => $this->payment_reference,
             'paid_cents' => $this->paid_cents,
             'tip_cents' => (int) $this->tip_cents,
             'paid_at' => $this->paid_at?->toIso8601String(),
@@ -247,6 +265,7 @@ class Appointment extends Model
             'customer_phone' => $this->customer_phone,
             'notes' => $this->notes,
             'service' => $this->service?->toPublicArray(),
+            'extras' => $this->extras->map(fn (AppointmentExtra $extra) => $extra->toPublicArray())->values()->all(),
             'barber' => $this->barber?->toPublicArray(),
         ];
     }

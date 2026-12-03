@@ -303,7 +303,7 @@ function Dashboard({ onLogout }: { onLogout: () => Promise<void> }) {
               <div>
                 <p className="font-display text-xl font-semibold leading-tight">Mostrá tu QR</p>
                 <p className="mt-1 text-[11px] text-bone/50">
-                  {(data?.upcoming.length ?? 0) > 0 ? 'Turno listo para validar' : 'Reservá para tener QR'}
+                  {(data?.upcoming.length ?? 0) > 0 ? 'Turno listo para validar' : 'Tu QR de cliente, siempre listo'}
                 </p>
               </div>
             </button>
@@ -592,6 +592,23 @@ function Dashboard({ onLogout }: { onLogout: () => Promise<void> }) {
 
             {!loading && tab === 'qr' && (
               <div>
+                {data?.member_code && (
+                  <div className="mb-10 flex flex-col items-center gap-5 border border-ink/15 bg-paper p-6 sm:flex-row sm:items-center">
+                    <div className="w-fit bg-white p-3">
+                      <QRCodeSVG value={data.member_code} size={150} level="M" />
+                    </div>
+                    <div className="text-center sm:text-left">
+                      <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-ink/40">Tu QR de cliente</p>
+                      <h2 className="mt-1 font-display text-xl font-extrabold tracking-tight">Tu identificación en {site.name}</h2>
+                      <p className="mt-2 max-w-md text-sm leading-relaxed text-ink/55">
+                        Es siempre el mismo. Si llegás sin cita, mostráselo al barbero al terminar: registra el servicio
+                        que te hizo y los puntos caen en tu cuenta.
+                      </p>
+                      <p className="mt-3 font-mono text-[13px] tracking-[0.12em]">{data.member_code}</p>
+                    </div>
+                  </div>
+                )}
+
                 <h2 className="font-display text-xl font-extrabold tracking-tight">Tu QR de check-in</h2>
                 <p className="mt-2 max-w-xl text-sm leading-relaxed text-ink/55">
                   Mostralo al barbero cuando te sentés. Él lo escanea desde el panel y los puntos caen directo

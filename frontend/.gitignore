@@ -5,3 +5,6 @@ dist-ssr
 .env
 .env.local
 .DS_Store
+
+# Certificado local para probar con https desde el celular (no se sube)
+.certs

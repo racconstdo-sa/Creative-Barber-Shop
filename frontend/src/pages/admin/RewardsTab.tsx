@@ -5,6 +5,7 @@ import { PencilSquareIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outli
 import { useToast } from '../../context/ToastContext'
 import { api, ApiError } from '../../lib/api'
 import type { AdminReward } from '../../types'
+import { RedemptionsPanel } from './RedemptionsPanel'
 import { EmptyState, Field, FormActions, LoadingRows, SectionHeader, Tag, TextArea, Toggle } from './ui'
 
 export type RewardDraft = {
@@ -151,6 +152,8 @@ export function RewardsTab() {
           ))}
         </div>
       )}
+
+      <RedemptionsPanel />
     </div>
   )
 }

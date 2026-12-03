@@ -19,6 +19,7 @@ use App\Http\Controllers\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Admin\PurchaseController as AdminPurchaseController;
 use App\Http\Controllers\Admin\SaleController as AdminSaleController;
 use App\Http\Controllers\Admin\ReportController as AdminReportController;
+use App\Http\Controllers\Admin\RedemptionController as AdminRedemptionController;
 use App\Http\Controllers\Admin\RewardController as AdminRewardController;
 use App\Http\Controllers\Admin\ServiceCategoryController as AdminServiceCategoryController;
 use App\Http\Controllers\Admin\ServiceController as AdminServiceController;
@@ -105,6 +106,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/agenda', [BarberController::class, 'agenda']);
         Route::post('/checkin', [BarberController::class, 'checkin']);
         Route::post('/redeem', [BarberController::class, 'redeem']);
+        Route::get('/appointments/{code}', [BarberController::class, 'lookup'])->where('code', '[A-Za-z0-9-]{1,20}');
+        Route::post('/appointments/{code}/extras', [BarberController::class, 'addExtras'])->where('code', '[A-Za-z0-9-]{1,20}');
+        Route::get('/clients/{code}', [BarberController::class, 'client'])->where('code', '[A-Za-z0-9-]{1,20}');
+        Route::post('/walk-in', [BarberController::class, 'walkIn']);
     });
 
     Route::middleware('role:admin,receptionist')->prefix('admin')->group(function () {
@@ -191,6 +196,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/rewards', [AdminRewardController::class, 'store']);
             Route::put('/rewards/{reward}', [AdminRewardController::class, 'update']);
             Route::delete('/rewards/{reward}', [AdminRewardController::class, 'destroy']);
+            Route::get('/redemptions', [AdminRedemptionController::class, 'index']);
         });
 
         Route::middleware('permission:appointments.manage,catalog.manage')->group(function () {

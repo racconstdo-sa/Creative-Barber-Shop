@@ -59,11 +59,12 @@ class CashController extends AdminController
         $data = $request->validate([
             'payment_method' => ['required', 'string', 'in:'.implode(',', [...Appointment::PAYMENT_METHODS, ...Appointment::PREPAID_METHODS])],
             'gift_code' => ['nullable', 'string', 'max:20'],
+            'payment_reference' => ['nullable', 'string', 'max:60'],
             'paid_cents' => ['nullable', 'integer', 'min:0', 'max:10000000'],
             'tip_cents' => ['nullable', 'integer', 'min:0', 'max:10000000'],
         ]);
 
-        $before = $appointment->only(['payment_method', 'paid_cents', 'tip_cents', 'paid_at']);
+        $before = $appointment->only(['payment_method', 'payment_reference', 'paid_cents', 'tip_cents', 'paid_at']);
         $this->cash->recordPayment(
             $appointment,
             $data['payment_method'],
@@ -71,14 +72,16 @@ class CashController extends AdminController
             (int) ($data['tip_cents'] ?? 0),
             $request->user(),
             $data['gift_code'] ?? null,
+            $data['payment_reference'] ?? null,
         );
-        $this->audit($request, 'appointment.paid', 'appointment', $appointment->id, $appointment->code, $before, $appointment->only(['payment_method', 'paid_cents', 'tip_cents', 'paid_at']));
+        $this->audit($request, 'appointment.paid', 'appointment', $appointment->id, $appointment->code, $before, $appointment->only(['payment_method', 'payment_reference', 'paid_cents', 'tip_cents', 'paid_at']));
 
         return response()->json([
             'message' => 'Cobro registrado.',
             'appointment' => [
                 'id' => $appointment->id,
                 'payment_method' => $appointment->payment_method,
+                'payment_reference' => $appointment->payment_reference,
                 'paid_cents' => $appointment->paid_cents,
                 'tip_cents' => $appointment->tip_cents,
                 'paid_at' => $appointment->paid_at?->toIso8601String(),

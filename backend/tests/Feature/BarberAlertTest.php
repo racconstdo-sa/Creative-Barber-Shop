@@ -36,7 +36,7 @@ class BarberAlertTest extends TestCase
 
     private function book(string $barber = 'diego-marroquin'): Appointment
     {
-        $code = $this->postJson('/api/appointments', [
+        $code = $this->bookAppointment([
             'service_id' => Service::where('slug', 'corte-clasico')->value('id'),
             'barber_id' => Barber::where('slug', $barber)->value('id'),
             'date' => Carbon::tomorrow()->toDateString(),
@@ -90,7 +90,7 @@ class BarberAlertTest extends TestCase
         $this->diegoUser->update(['barber_alerts' => true]);
         // Reserva hecha por el propio barbero (sesión de Diego): no se avisa a sí mismo.
         Sanctum::actingAs($this->diegoUser->fresh());
-        $this->postJson('/api/appointments', [
+        $this->bookAppointment([
             'service_id' => Service::where('slug', 'corte-clasico')->value('id'),
             'barber_id' => $this->diegoUser->barber_id,
             'date' => Carbon::tomorrow()->toDateString(),

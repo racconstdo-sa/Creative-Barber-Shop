@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useToast } from '../../context/ToastContext'
 import { api, ApiError } from '../../lib/api'
-import { formatDateTime, formatMoney, paymentLabels, todayISO } from '../../lib/format'
+import { formatClock, formatDateTime, formatMoney, paymentLabels, todayISO } from '../../lib/format'
 import type { AdminBarber, CashMethod, CashSummary, PaymentMethod } from '../../types'
 import { Card, EmptyState, Field, LoadingRows, SectionHeader, Select, TextArea } from './ui'
 
@@ -20,7 +20,7 @@ export function CashTab() {
   const [counted, setCounted] = useState('')
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
-  const [paying, setPaying] = useState<Record<number, { method: PaymentMethod; amount: string; tip: string; gift: string }>>({})
+  const [paying, setPaying] = useState<Record<number, { method: PaymentMethod; amount: string; tip: string; gift: string; ref: string }>>({})
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -64,7 +64,7 @@ export function CashTab() {
   }
 
   const pay = async (id: number, priceCents: number) => {
-    const draft = paying[id] ?? { method: 'cash' as PaymentMethod, amount: (priceCents / 100).toFixed(2), tip: '', gift: '' }
+    const draft = paying[id] ?? { method: 'cash' as PaymentMethod, amount: (priceCents / 100).toFixed(2), tip: '', gift: '', ref: '' }
     setBusy(true)
     try {
       const res = await api.admin.payAppointment(id, {
@@ -73,6 +73,7 @@ export function CashTab() {
         paid_cents: draft.method === 'package' ? undefined : toCents(draft.amount),
         tip_cents: toCents(draft.tip),
         gift_code: draft.method === 'gift_card' ? draft.gift : undefined,
+        payment_reference: draft.method === 'card' || draft.method === 'transfer' ? draft.ref.trim() : undefined,
       })
       toast(res.message)
       setPaying((p) => {
@@ -176,7 +177,7 @@ export function CashTab() {
             ) : (
               <div className="space-y-3">
                 {data.unpaid.map((a) => {
-                  const draft = paying[a.id] ?? { method: 'cash' as PaymentMethod, amount: (a.price_cents / 100).toFixed(2), tip: '', gift: '' }
+                  const draft = paying[a.id] ?? { method: 'cash' as PaymentMethod, amount: (a.price_cents / 100).toFixed(2), tip: '', gift: '', ref: '' }
                   const set = (patch: Partial<typeof draft>) => setPaying((p) => ({ ...p, [a.id]: { ...draft, ...patch } }))
                   return (
                     <div key={a.id} className="grid items-end gap-3 border border-bone/10 p-3 sm:grid-cols-[1.4fr_1fr_100px_100px_auto]">
@@ -200,7 +201,22 @@ export function CashTab() {
                         <Field label="Cobrado (Q)" value={draft.amount} onChange={(v) => set({ amount: v })} />
                       )}
                       <Field label="Propina (Q)" value={draft.tip} onChange={(v) => set({ tip: v })} placeholder="0" />
-                      <button type="button" disabled={busy} onClick={() => void pay(a.id, a.price_cents)} className="btn-brass disabled:opacity-40">
+                      {(draft.method === 'card' || draft.method === 'transfer') && (
+                        <div className="sm:col-span-5 sm:max-w-xs">
+                          <Field
+                            label={draft.method === 'card' ? 'N.º de autorización *' : 'N.º de transferencia *'}
+                            value={draft.ref}
+                            onChange={(v) => set({ ref: v.toUpperCase() })}
+                            required
+                          />
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        disabled={busy || ((draft.method === 'card' || draft.method === 'transfer') && !draft.ref.trim())}
+                        onClick={() => void pay(a.id, a.price_cents)}
+                        className="btn-brass disabled:opacity-40"
+                      >
                         Cobrar
                       </button>
                     </div>
@@ -219,6 +235,23 @@ export function CashTab() {
                     <span className="font-mono text-[11px]">
                       {formatMoney(o.total_cents)} · {paymentLabels[o.payment_method ?? ''] ?? '—'}
                       {o.payment_reference && <span className="text-bone/45"> · N.º {o.payment_reference}</span>}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
+
+          {(data.redemptions?.length ?? 0) > 0 && (
+            <Card title="Canjes de puntos" description="Premios entregados este día sin cobro: el cliente los pagó con sus puntos.">
+              <div className="divide-y divide-bone/10">
+                {(data.redemptions ?? []).map((r) => (
+                  <div key={r.code} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
+                    <span>
+                      {r.used_at ? formatClock(r.used_at) : '—'} · {r.reward_name} · {r.customer_name}
+                    </span>
+                    <span className="font-mono text-[11px] text-bone/50">
+                      {r.code} · {r.barber_name ?? r.used_by_name ?? 'sin barbero'}
                     </span>
                   </div>
                 ))}

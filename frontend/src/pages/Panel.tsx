@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowPathIcon, QrCodeIcon } from '@heroicons/react/24/outline'
+import { ArrowPathIcon, CheckCircleIcon, QrCodeIcon, XCircleIcon } from '@heroicons/react/24/outline'
 import { api, ApiError } from '../lib/api'
-import { formatLongDate, formatMoney, paymentLabels, statusLabel, todayISO } from '../lib/format'
+import { formatClock, formatLongDate, formatMoney, paymentLabels, statusLabel, todayISO } from '../lib/format'
 import { canUseBarberPanel } from '../lib/permissions'
 import { useAuth } from '../context/AuthContext'
 import { useSettings } from '../context/SettingsContext'
@@ -11,9 +11,77 @@ import { useToast } from '../context/ToastContext'
 import { AuthForm } from '../components/AuthForm'
 import { QrScanner } from '../components/QrScanner'
 import { NoShowBadge } from '../components/NoShowBadge'
-import type { Agenda, PaymentMethod } from '../types'
+import { AppointmentReviewDialog } from '../components/AppointmentReviewDialog'
+import type { ReviewChoice } from '../components/AppointmentReviewDialog'
+import { WalkInDialog } from '../components/WalkInDialog'
+import type { WalkInChoice } from '../components/WalkInDialog'
+import type { Agenda, BarberClientLookup, BarberLookup } from '../types'
+import { emptyPayment, needsReference, paymentPayload, tipCents } from '../components/PaymentPicker'
+import type { PaymentDraft } from '../components/PaymentPicker'
+
+/** QR de cliente (identificación fija): PREFIJO-C-XXXXXXXX. Los de turno son PREFIJO-XXXXXX. */
+const MEMBER_CODE = /^[A-Z]{2,4}-C-[A-Z0-9]{8}$/
+
+/** "Cobro: Tarjeta N.º 004512 + propina Q20." para el aviso al validar. */
+function paymentSummary(payment: PaymentDraft): string {
+  if (!payment.method) return ''
+  const tip = tipCents(payment)
+  const reference = needsReference(payment.method) && payment.reference.trim() ? ` N.º ${payment.reference.trim()}` : ''
+  return `Cobro: ${paymentLabels[payment.method]}${reference}${tip ? ` + propina ${formatMoney(tip)}` : ''}.`
+}
 
 type Banner = { tone: 'ok' | 'error'; message: string } | null
+
+/** Resultado de validar un QR, en grande y en el centro: en el celular el banner de arriba queda fuera de la pantalla. */
+type ScanResult = { kind: 'checkin' | 'redeem'; code: string; tone: 'loading' | 'ok' | 'error'; message?: string; title?: string } | null
+
+/** Vibración corta si salió bien, doble si falló (si el teléfono lo permite). */
+function vibrate(tone: 'ok' | 'error') {
+  try {
+    navigator.vibrate?.(tone === 'ok' ? 120 : [80, 60, 80])
+  } catch {
+    // Sin vibración no pasa nada.
+  }
+}
+
+function ScanResultDialog({ result, onClose }: { result: NonNullable<ScanResult>; onClose: () => void }) {
+  const title = result.title ?? (
+    result.tone === 'loading'
+      ? 'Validando…'
+      : result.tone === 'ok'
+        ? result.kind === 'checkin' ? 'Turno validado' : 'Canje aplicado'
+        : result.kind === 'checkin' ? 'No se pudo validar' : 'No se pudo aplicar el canje')
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/80 p-4" role="alertdialog" aria-modal="true" aria-labelledby="scan-result-title">
+      <div
+        className={`w-full max-w-sm border p-6 text-center shadow-2xl ${
+          result.tone === 'ok'
+            ? 'border-emerald-500/60 bg-[#0f1f17]'
+            : result.tone === 'error'
+              ? 'border-red-500/60 bg-[#231313]'
+              : 'border-bone/20 bg-ink'
+        }`}
+      >
+        {result.tone === 'loading' ? (
+          <ArrowPathIcon className="mx-auto h-14 w-14 animate-spin text-bone/60" />
+        ) : result.tone === 'ok' ? (
+          <CheckCircleIcon className="mx-auto h-16 w-16 text-emerald-400" />
+        ) : (
+          <XCircleIcon className="mx-auto h-16 w-16 text-red-400" />
+        )}
+        <h2 id="scan-result-title" className="mt-4 font-display text-2xl font-extrabold tracking-tight text-bone">{title}</h2>
+        <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.14em] text-bone/45">{result.code}</p>
+        {result.message && <p className="mt-4 text-sm leading-relaxed text-bone/80">{result.message}</p>}
+        {result.tone !== 'loading' && (
+          <button type="button" onClick={onClose} autoFocus className="btn-brass mt-6 w-full justify-center">
+            Listo
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
 
 export function Panel() {
   const { user, loading, logout } = useAuth()
@@ -70,11 +138,12 @@ function PanelDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
   const [code, setCode] = useState('')
   const [redeemCode, setRedeemCode] = useState('')
   const [banner, setBanner] = useState<Banner>(null)
+  const [scanResult, setScanResult] = useState<ScanResult>(null)
+  // Turno escaneado, para confirmar (o ajustar) el servicio antes de validar.
+  const [review, setReview] = useState<BarberLookup | null>(null)
+  // Cliente que llegó sin cita (escaneado su QR de cliente).
+  const [walkIn, setWalkIn] = useState<BarberClientLookup | null>(null)
   const [busy, setBusy] = useState<'checkin' | 'redeem' | null>(null)
-  // Cobro al validar: vacío = se registra después (Admin › Caja).
-  const [payMethod, setPayMethod] = useState<PaymentMethod | ''>('')
-  const [tip, setTip] = useState('')
-  const [giftCode, setGiftCode] = useState('')
 
   const loadAgenda = useCallback(
     async (targetDate: string) => {
@@ -96,36 +165,104 @@ function PanelDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
     void loadAgenda(date)
   }, [date, loadAgenda])
 
-  const runCheckin = async (raw: string) => {
+  /** Paso 1: al escanear (o escribir el código) se muestra el turno para confirmar el servicio. */
+  const openAppointment = async (raw: string) => {
     const value = raw.trim()
     if (!value) return
 
-    setCode(value)
+    const upper = value.toUpperCase()
+    const isClient = MEMBER_CODE.test(upper)
+    setCode(upper)
     setBusy('checkin')
     setBanner(null)
+    setWalkIn(null)
+    setScanResult({ kind: 'checkin', code: upper, tone: 'loading', title: isClient ? 'Buscando cliente…' : 'Buscando turno…' })
 
     try {
-      const tipCents = Math.max(0, Math.round((Number(tip.replace(',', '.')) || 0) * 100))
-      const result = await api.checkin(
-        value,
-        payMethod ? { payment_method: payMethod, tip_cents: tipCents, gift_code: payMethod === 'gift_card' ? giftCode : undefined } : undefined,
-      )
-      setBanner({
-        tone: 'ok',
-        message: payMethod
-          ? `${result.message} Cobro: ${paymentLabels[payMethod]}${tipCents ? ` + propina ${formatMoney(tipCents)}` : ''}.`
-          : result.message,
-      })
+      if (isClient) {
+        setWalkIn(await api.barberClient(upper))
+      } else {
+        setReview(await api.barberLookup(value))
+      }
+      setScanResult(null)
+    } catch (cause) {
+      const message = cause instanceof ApiError ? cause.firstError() : 'No pudimos buscar el turno.'
+      setBanner({ tone: 'error', message })
+      setScanResult({ kind: 'checkin', code: upper, tone: 'error', message })
+      vibrate('error')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  /** Paso 2: validar (con el cambio de servicio o los extras, si los hay) o, si ya estaba validado, agregar servicios. */
+  const confirmReview = async (choice: ReviewChoice) => {
+    if (!review) return
+    const value = review.appointment.code
+    const afterCheckin = review.action === 'add_extras'
+    setBusy('checkin')
+
+    try {
+      let message: string
+      let balance: number | null
+      if (afterCheckin) {
+        const result = await api.barberAddExtras(value, choice.extraIds)
+        message = result.message
+        balance = result.balance
+      } else {
+        const payment = choice.payment ?? emptyPayment
+        const result = await api.checkin(value, paymentPayload(payment), {
+          service_id: choice.serviceId,
+          extra_service_ids: choice.extraIds.length ? choice.extraIds : undefined,
+        })
+        message = `${result.message} ${paymentSummary(payment)}`
+        balance = result.balance
+      }
+      setReview(null)
+      setBanner({ tone: 'ok', message })
+      setScanResult({ kind: 'checkin', code: value, tone: 'ok', message, title: afterCheckin ? 'Servicio agregado' : undefined })
+      vibrate('ok')
       setCode('')
-      setTip('')
-      setGiftCode('')
-      setUser((current) =>
-        current ? { ...current, points: result.balance ?? current.points } : current,
-      )
+      setUser((current) => (current ? { ...current, points: balance ?? current.points } : current))
       await loadAgenda(date)
     } catch (cause) {
-      const message = cause instanceof ApiError ? cause.firstError() : 'No pudimos validar el código.'
+      const message = cause instanceof ApiError ? cause.firstError() : 'No pudimos guardar el turno.'
+      setReview(null)
       setBanner({ tone: 'error', message })
+      setScanResult({ kind: 'checkin', code: value, tone: 'error', message, title: afterCheckin ? 'No se pudo agregar' : undefined })
+      vibrate('error')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  /** Cliente sin cita: registrar el servicio que se le hizo y sumarle los puntos. */
+  const confirmWalkIn = async (choice: WalkInChoice) => {
+    if (!walkIn) return
+    const memberCode = walkIn.client.member_code
+    setBusy('checkin')
+
+    try {
+      const result = await api.walkIn({
+        member_code: memberCode,
+        service_id: choice.serviceId,
+        extra_service_ids: choice.extraIds.length ? choice.extraIds : undefined,
+        barber_id: choice.barberId,
+        ...paymentPayload(choice.payment),
+      })
+      const message = `${result.message} ${paymentSummary(choice.payment)}`
+      setWalkIn(null)
+      setBanner({ tone: 'ok', message })
+      setScanResult({ kind: 'checkin', code: memberCode, tone: 'ok', message, title: 'Servicio registrado' })
+      vibrate('ok')
+      setCode('')
+      await loadAgenda(date)
+    } catch (cause) {
+      const message = cause instanceof ApiError ? cause.firstError() : 'No pudimos registrar el servicio.'
+      setWalkIn(null)
+      setBanner({ tone: 'error', message })
+      setScanResult({ kind: 'checkin', code: memberCode, tone: 'error', message, title: 'No se pudo registrar' })
+      vibrate('error')
     } finally {
       setBusy(null)
     }
@@ -133,7 +270,7 @@ function PanelDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
 
   const checkin = (event: FormEvent) => {
     event.preventDefault()
-    void runCheckin(code)
+    void openAppointment(code)
   }
 
   const runRedeem = async (raw: string) => {
@@ -143,14 +280,20 @@ function PanelDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
     setRedeemCode(value)
     setBusy('redeem')
     setBanner(null)
+    setScanResult({ kind: 'redeem', code: value.toUpperCase(), tone: 'loading' })
 
     try {
       const result = await api.barberRedeem(value)
       setBanner({ tone: 'ok', message: result.message })
+      setScanResult({ kind: 'redeem', code: value.toUpperCase(), tone: 'ok', message: result.message })
+      vibrate('ok')
       setRedeemCode('')
+      await loadAgenda(date)
     } catch (cause) {
       const message = cause instanceof ApiError ? cause.firstError() : 'No pudimos aplicar el canje.'
       setBanner({ tone: 'error', message })
+      setScanResult({ kind: 'redeem', code: value.toUpperCase(), tone: 'error', message })
+      vibrate('error')
     } finally {
       setBusy(null)
     }
@@ -166,6 +309,27 @@ function PanelDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
 
   return (
     <div className="min-h-screen bg-ink pb-16 pt-24 text-bone">
+      {scanResult && <ScanResultDialog result={scanResult} onClose={() => setScanResult(null)} />}
+      {walkIn && (
+        <WalkInDialog
+          lookup={walkIn}
+          busy={busy === 'checkin'}
+          onCancel={() => setWalkIn(null)}
+          onConfirm={(choice) => void confirmWalkIn(choice)}
+          onUseAppointment={(appointmentCode) => {
+            setWalkIn(null)
+            void openAppointment(appointmentCode)
+          }}
+        />
+      )}
+      {review && (
+        <AppointmentReviewDialog
+          lookup={review}
+          busy={busy === 'checkin'}
+          onCancel={() => setReview(null)}
+          onConfirm={(choice) => void confirmReview(choice)}
+        />
+      )}
       <div className="container-x">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-bone/15 pb-6">
           <div>
@@ -291,9 +455,12 @@ function PanelDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
                             {appointment.code}
                           </span>
                           <NoShowBadge count={appointment.customer_no_shows} />
+                          {appointment.walk_in && (
+                            <span className="ml-2 border border-bone/25 px-1.5 py-0.5 font-mono text-[8px] uppercase tracking-[0.12em] text-bone/50">Sin cita</span>
+                          )}
                         </p>
                         <p className="mt-0.5 text-xs text-bone/50">
-                          {appointment.service.name} · {appointment.end_time}
+                          {[appointment.service.name, ...(appointment.extras ?? []).map((extra) => extra.name)].join(' + ')} · {appointment.end_time}
                         </p>
                         <div className="mt-1 flex flex-wrap items-center gap-3 font-mono text-[9px] uppercase tracking-[0.1em] text-bone/30">
                           <span>{formatMoney(appointment.price_cents)}</span>
@@ -307,6 +474,7 @@ function PanelDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
                       </div>
                     </div>
 
+                    <div className="flex flex-col items-end gap-2">
                     <span
                       className={`border px-2 py-1 font-mono text-[9px] uppercase tracking-[0.1em] ${
                         appointment.status === 'completed'
@@ -318,6 +486,48 @@ function PanelDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
                     >
                       {statusLabel[appointment.status] ?? appointment.status}
                     </span>
+                    {date === todayISO() && ['pending', 'confirmed', 'completed'].includes(appointment.status) && (
+                      <button
+                        type="button"
+                        onClick={() => void openAppointment(appointment.code)}
+                        disabled={busy === 'checkin'}
+                        className="font-mono text-[9px] uppercase tracking-[0.12em] text-brass underline underline-offset-4 disabled:opacity-50"
+                      >
+                        {appointment.status === 'completed' ? 'Agregar servicio' : 'Validar'}
+                      </button>
+                    )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="mt-8 flex items-baseline justify-between border-b border-bone/15 pb-3">
+              <h2 className="font-display text-lg font-extrabold tracking-tight">Canjes del día</h2>
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-bone/35">
+                {agenda?.redemptions?.length ?? 0} aplicados
+              </p>
+            </div>
+            {!loadingAgenda && (agenda?.redemptions?.length ?? 0) === 0 ? (
+              <p className="mt-3 text-xs text-bone/40">Ningún premio entregado con puntos este día.</p>
+            ) : (
+              <div className="mt-2 divide-y divide-bone/10">
+                {(agenda?.redemptions ?? []).map((item) => (
+                  <div key={item.code} className="flex flex-wrap items-start justify-between gap-3 py-3">
+                    <div className="flex items-start gap-4">
+                      <p className="w-14 shrink-0 font-mono text-[13px] text-brass">{item.used_at ? formatClock(item.used_at) : '—'}</p>
+                      <div>
+                        <p className="text-sm font-medium">{item.reward_name ?? 'Premio'}</p>
+                        <p className="mt-0.5 text-xs text-bone/50">
+                          {item.customer_name ?? 'Cliente'}
+                          <span className="ml-2 font-mono text-[9px] uppercase tracking-[0.1em] text-bone/35">{item.code}</span>
+                        </p>
+                        {!user?.barber_id && item.barber_name && (
+                          <p className="mt-0.5 font-mono text-[9px] uppercase tracking-[0.1em] text-bone/35">Entregó {item.barber_name}</p>
+                        )}
+                      </div>
+                    </div>
+                    <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-bone/40">{item.points_spent} pts</span>
                   </div>
                 ))}
               </div>
@@ -350,13 +560,14 @@ function PanelDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
                 <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-brass">Validar turno</p>
               </div>
               <p className="mt-3 text-xs leading-relaxed text-bone/50">
-                Escaneá el QR del cliente o escribí el código. Se marca completado y se acreditan los
-                puntos.
+                Escaneá el QR del turno o escribí el código. Antes de validar confirmás el servicio:
+                si cambió de idea o agregó algo, lo ajustás y los puntos se calculan con el total. Si llegó
+                sin cita, escaneá su QR de cliente y elegí qué servicio le hiciste.
               </p>
-              <QrScanner onDetect={(value) => void runCheckin(value)} label="Escanear QR de turno" />
+              <QrScanner onDetect={(value) => void openAppointment(value)} label="Escanear QR de turno" />
               <label className="mt-3 block">
                 <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.16em] text-bone/40">
-                  Código del turno
+                  Código del turno o del cliente
                 </span>
                 <input
                   value={code}
@@ -365,37 +576,11 @@ function PanelDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
                   className="field-light font-mono tracking-[0.1em]"
                 />
               </label>
-              <div className="mt-3">
-                <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.16em] text-bone/40">Cobro</span>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {([['', 'Después'], ['cash', 'Efectivo'], ['card', 'Tarjeta'], ['transfer', 'Transferencia'], ['package', 'Paquete'], ['gift_card', 'Tarjeta regalo']] as const).map(([value, label]) => (
-                    <button
-                      key={value || 'later'}
-                      type="button"
-                      onClick={() => setPayMethod(value)}
-                      className={`border px-2 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] transition-colors ${
-                        payMethod === value ? 'border-brass bg-brass text-ink' : 'border-bone/20 text-bone/60 hover:border-bone/50'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                {payMethod === 'gift_card' && (
-                  <label className="mt-2 block">
-                    <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.16em] text-bone/40">Código de la tarjeta</span>
-                    <input value={giftCode} onChange={(event) => setGiftCode(event.target.value.toUpperCase())} placeholder={`${settings.code_prefix || 'CB'}-G-XXXXXX`} className="field-light font-mono" />
-                  </label>
-                )}
-                {payMethod && (
-                  <label className="mt-2 block">
-                    <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.16em] text-bone/40">Propina (Q, opcional)</span>
-                    <input value={tip} onChange={(event) => setTip(event.target.value)} inputMode="decimal" placeholder="0" className="field-light" />
-                  </label>
-                )}
-              </div>
+              <p className="mt-3 text-[11px] leading-relaxed text-bone/40">
+                El cobro se elige al confirmar. Con tarjeta o transferencia se pide el N.º de comprobante.
+              </p>
               <button type="submit" disabled={busy === 'checkin'} className="btn-brass mt-3 w-full disabled:opacity-50">
-                {busy === 'checkin' ? 'Validando…' : 'Validar QR'}
+                {busy === 'checkin' ? 'Buscando…' : 'Validar QR'}
               </button>
             </form>
 

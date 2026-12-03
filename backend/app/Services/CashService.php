@@ -8,6 +8,7 @@ use App\Models\CashClosing;
 use App\Models\CustomerPackage;
 use App\Models\GiftCard;
 use App\Models\Order;
+use App\Models\Redemption;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -25,8 +26,17 @@ class CashService
     public const METHOD_LABELS = ['cash' => 'Efectivo', 'card' => 'Tarjeta', 'transfer' => 'Transferencia'];
     public const PREPAID_LABELS = ['package' => 'Paquete', 'gift_card' => 'Tarjeta de regalo'];
 
-    public function recordPayment(Appointment $appointment, string $method, ?int $paidCents, int $tipCents, ?User $by, ?string $giftCode = null): Appointment
+    public function recordPayment(Appointment $appointment, string $method, ?int $paidCents, int $tipCents, ?User $by, ?string $giftCode = null, ?string $reference = null): Appointment
     {
+        $reference = trim((string) $reference);
+        if (in_array($method, Appointment::REFERENCE_METHODS, true) && $reference === '') {
+            throw ValidationException::withMessages([
+                'payment_reference' => $method === 'card'
+                    ? 'Escribí el número de autorización de la tarjeta.'
+                    : 'Escribí el número de la transferencia.',
+            ]);
+        }
+
         if ($appointment->status !== Appointment::STATUS_COMPLETED) {
             throw ValidationException::withMessages(['payment' => 'Solo se cobran turnos completados.']);
         }
@@ -37,7 +47,7 @@ class CashService
             throw ValidationException::withMessages(['payment' => 'Ese turno ya se cobró con un paquete o tarjeta de regalo.']);
         }
 
-        return DB::transaction(function () use ($appointment, $method, $paidCents, $tipCents, $by, $giftCode) {
+        return DB::transaction(function () use ($appointment, $method, $paidCents, $tipCents, $by, $giftCode, $reference) {
             $commission = $appointment->commission_percent
                 ?? (int) (Barber::whereKey($appointment->barber_id)->value('commission_percent') ?? 0);
             $deposit = $appointment->deposit_status === 'paid' ? (int) $appointment->deposit_cents : 0;
@@ -77,6 +87,8 @@ class CashService
 
             $appointment->forceFill([
                 'payment_method' => $method,
+                // Solo tarjeta y transferencia llevan comprobante.
+                'payment_reference' => in_array($method, Appointment::REFERENCE_METHODS, true) ? mb_substr($reference, 0, 60) : null,
                 'paid_cents' => $amount,
                 'tip_cents' => max(0, $tipCents),
                 'commission_percent' => $commission,
@@ -121,7 +133,7 @@ class CashService
     {
         $day = Carbon::parse($date)->toDateString();
 
-        $completed = Appointment::with(['barber:id,name', 'service:id,name'])
+        $completed = Appointment::with(['barber:id,name', 'service:id,name', 'extras:id,appointment_id,name'])
             ->where('status', Appointment::STATUS_COMPLETED)
             ->whereDate('date', $day)
             ->when($barberId, fn ($q) => $q->where('barber_id', $barberId))
@@ -201,7 +213,7 @@ class CashService
                 'start_time' => substr((string) $a->start_time, 0, 5),
                 'customer_name' => $a->customer_name,
                 'barber_name' => $a->barber?->name,
-                'service_name' => $a->service?->name,
+                'service_name' => collect([$a->service?->name])->merge($a->extras->pluck('name'))->filter()->implode(' + '),
                 'price_cents' => (int) $a->price_cents,
             ])->values(),
             'orders' => $orders->map(fn (Order $o) => [
@@ -211,6 +223,15 @@ class CashService
                 'payment_method' => $o->payment_method,
                 'payment_reference' => $o->payment_reference,
             ])->values(),
+            // Premios entregados ese día con puntos (servicio o producto sin cobro).
+            'redemptions' => Redemption::with(['reward', 'user', 'barber', 'usedBy'])
+                ->where('status', 'used')
+                ->whereDate('used_at', $day)
+                ->when($barberId, fn ($q) => $q->where('barber_id', $barberId))
+                ->orderBy('used_at')
+                ->get()
+                ->map(fn (Redemption $r) => $r->toStaffArray())
+                ->values(),
             'closings' => CashClosing::with(['barber:id,name', 'user:id,name'])
                 ->whereDate('date', $day)
                 ->when($barberId, fn ($q) => $q->where('barber_id', $barberId))

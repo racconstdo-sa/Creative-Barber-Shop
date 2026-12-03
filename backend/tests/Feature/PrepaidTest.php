@@ -42,7 +42,7 @@ class PrepaidTest extends TestCase
     private function completedAppointment(string $time, ?User $owner = null): Appointment
     {
         Sanctum::actingAs($owner ?? $this->client);
-        $code = $this->postJson('/api/appointments', [
+        $code = $this->bookAppointment([
             'service_id' => $this->corte->id,
             'barber_id' => Barber::where('slug', 'diego-marroquin')->value('id'),
             'date' => Carbon::today()->toDateString(),

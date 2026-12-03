@@ -182,7 +182,7 @@ class BugFixesTest extends TestCase
         $barber = Barber::where('slug', 'diego-marroquin')->firstOrFail();
         $barber->update(['work_days' => [0, 1, 2, 3, 4, 5, 6]]);
 
-        return $this->postJson('/api/appointments', array_merge([
+        return $this->bookAppointment(array_merge([
             'service_id' => $service->id,
             'barber_id' => $barber->id,
             'date' => Carbon::tomorrow()->toDateString(),
