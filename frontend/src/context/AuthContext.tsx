@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
-import { api, ApiError, tokenStore } from '../lib/api'
+import { api, ApiError, SESSION_EXPIRED_EVENT, tokenStore } from '../lib/api'
 import { clearOffline, isNetworkError, readOffline, saveOffline } from '../lib/offlineCache'
 import type { User } from '../types'
+import { useToast } from './ToastContext'
 
 type AuthContextValue = {
   user: User | null
@@ -26,6 +27,7 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
+  const { toast } = useToast()
 
   const refresh = useCallback(async () => {
     if (!tokenStore.get()) {
@@ -56,6 +58,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void refresh()
   }, [refresh])
+
+  // La API rechazó la sesión (venció o se inició sesión en otro lado): se cierra acá también,
+  // así las páginas privadas vuelven a mostrar el formulario de ingreso en vez de errores.
+  useEffect(() => {
+    const onExpired = () => {
+      clearOffline()
+      setUser(null)
+      toast('Tu sesión se cerró. Iniciá sesión de nuevo para continuar.', 'info')
+    }
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired)
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired)
+  }, [toast])
 
   const login = useCallback(async (email: string, password: string) => {
     const data = await api.login(email, password)

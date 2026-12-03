@@ -16,10 +16,14 @@ import type {
   AdminDashboard,
   AdminGalleryItem,
   AdminInventoryMovement,
+  AdminPurchase,
+  AdminSale,
+  PriceAlert,
   AdminNotificationLog,
   AdminOrder,
   AdminPermissionsPayload,
   AdminProduct,
+  ShopState,
   AdminReportSummary,
   AdminReward,
   AdminService,
@@ -36,6 +40,9 @@ import type {
   Barber,
   CashClosing,
   CashSummary,
+  SalesSummary,
+  PurchasesSummary,
+  ShopListFilters,
   CommissionsReport,
   PaymentMethod,
   CashMethod,
@@ -84,6 +91,19 @@ export const tokenStore = {
   clear: () => localStorage.removeItem(TOKEN_KEY),
 }
 
+/** Se emite en `window` cuando la API rechaza la sesión guardada (vencida o cerrada desde otro lado). */
+export const SESSION_EXPIRED_EVENT = 'auth:session-expired'
+
+/**
+ * Borra la sesión guardada y avisa a la app. Solo avisa una vez aunque lleguen varios 401
+ * a la vez (la primera respuesta borra el token; las demás ya no lo encuentran).
+ */
+function expireSession() {
+  if (!tokenStore.get()) return
+  tokenStore.clear()
+  window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
+}
+
 async function request<T>(path: string, options: RequestInit = {}, withAuth = true): Promise<T> {
   const headers = new Headers(options.headers)
   headers.set('Accept', 'application/json')
@@ -113,7 +133,7 @@ async function request<T>(path: string, options: RequestInit = {}, withAuth = tr
 
   if (!response.ok) {
     if (response.status === 401 && withAuth) {
-      tokenStore.clear()
+      expireSession()
     }
 
     throw new ApiError(
@@ -124,6 +144,16 @@ async function request<T>(path: string, options: RequestInit = {}, withAuth = tr
   }
 
   return body as T
+}
+
+/** Arma el query string omitiendo los valores vacíos. */
+function listQuery(params: Record<string, string | number | undefined>): string {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && String(value).trim() !== '') search.set(key, String(value).trim())
+  }
+  const qs = search.toString()
+  return qs ? `?${qs}` : ''
 }
 
 async function download(path: string, filename: string): Promise<void> {
@@ -139,7 +169,7 @@ async function download(path: string, filename: string): Promise<void> {
   }
 
   if (!response.ok) {
-    if (response.status === 401) tokenStore.clear()
+    if (response.status === 401) expireSession()
     const body = await response.json().catch(() => ({}))
     throw new ApiError(body.message ?? 'No pudimos exportar el reporte.', response.status, body.errors ?? {})
   }
@@ -167,7 +197,7 @@ export const api = {
   services: () =>
     request<{ data: Service[]; featured: Service[]; categories: ServiceCategory[] }>('/services', {}, false),
   barbers: () => request<{ data: Barber[] }>('/barbers', {}, false),
-  products: () => request<{ data: Product[] }>('/products', {}, false),
+  products: () => request<{ data: Product[]; shop_enabled?: boolean }>('/products', {}, false),
   rewards: () => request<{ data: Reward[] }>('/rewards', {}, false),
 
   availability: (barberSlug: string, serviceId: number, date: string) =>
@@ -418,7 +448,11 @@ export const api = {
     deleteBarberBlock: (id: number) =>
       request<{ message: string }>(`/admin/barber-blocks/${id}`, { method: 'DELETE' }),
 
-    products: () => request<{ data: AdminProduct[] }>('/admin/products'),
+    products: () => request<{ data: AdminProduct[]; shop: ShopState }>('/admin/products'),
+    updateShop: (enabled: boolean) =>
+      request<{ message: string; shop: ShopState }>('/admin/shop', { method: 'PUT', body: json({ enabled }) }),
+    restoreProduct: (id: number) =>
+      request<{ message: string; data: AdminProduct }>(`/admin/products/${id}/restore`, { method: 'POST' }),
     createProduct: (payload: Partial<AdminProduct>) =>
       request<{ message: string; data: AdminProduct }>('/admin/products', {
         method: 'POST',
@@ -472,10 +506,14 @@ export const api = {
       request<{ data: AdminOrder[]; summary: Record<string, number> }>(
         `/admin/orders${status ? `?status=${status}` : ''}`,
       ),
-    updateOrderStatus: (id: number, status: string, paymentMethod?: CashMethod) =>
+    updateOrderStatus: (id: number, status: string, paymentMethod?: CashMethod, paymentReference?: string) =>
       request<{ message: string; order: AdminOrder }>(`/admin/orders/${id}/status`, {
         method: 'PATCH',
-        body: json({ status, ...(paymentMethod ? { payment_method: paymentMethod } : {}) }),
+        body: json({
+          status,
+          ...(paymentMethod ? { payment_method: paymentMethod } : {}),
+          ...(paymentReference ? { payment_reference: paymentReference } : {}),
+        }),
       }),
 
     dashboard: () => request<AdminDashboard>('/admin/dashboard'),
@@ -632,8 +670,38 @@ export const api = {
       const qs = search.toString()
       return request<{ data: AdminInventoryMovement[]; meta: { current_page: number; last_page: number; per_page: number; total: number } }>(`/admin/inventory-movements${qs ? `?${qs}` : ''}`)
     },
-    createInventoryMovement: (payload: { product_id: number; quantity: number; unit_cost_cents?: number; reason: string; note?: string }) =>
-      request<{ message: string; data: AdminInventoryMovement }>('/admin/inventory-movements', { method: 'POST', body: json(payload) }),
+    purchases: (params: ShopListFilters & { page?: number; per_page?: number } = {}) =>
+      request<{ data: AdminPurchase[]; meta: { current_page: number; last_page: number; total: number }; summary: PurchasesSummary }>(
+        `/admin/purchases${listQuery(params)}`,
+      ),
+    sales: (params: ShopListFilters & { page?: number; per_page?: number } = {}) =>
+      request<{ data: AdminSale[]; meta: { current_page: number; last_page: number; total: number }; summary: SalesSummary }>(
+        `/admin/sales${listQuery(params)}`,
+      ),
+    /** Compra con documento opcional (multipart). */
+    createPurchase: (payload: {
+      document_number: string
+      supplier?: string
+      purchased_at: string
+      note?: string
+      document?: File | null
+      items: { product_id: number; quantity: number; unit_cost_cents?: number }[]
+    }) => {
+      const body = new FormData()
+      body.append('document_number', payload.document_number)
+      body.append('purchased_at', payload.purchased_at)
+      if (payload.supplier) body.append('supplier', payload.supplier)
+      if (payload.note) body.append('note', payload.note)
+      if (payload.document) body.append('document', payload.document)
+      payload.items.forEach((item, index) => {
+        body.append(`items[${index}][product_id]`, String(item.product_id))
+        body.append(`items[${index}][quantity]`, String(item.quantity))
+        if (item.unit_cost_cents !== undefined) body.append(`items[${index}][unit_cost_cents]`, String(item.unit_cost_cents))
+      })
+      return request<{ message: string; data: AdminPurchase; price_alerts: PriceAlert[] }>('/admin/purchases', { method: 'POST', body })
+    },
+    purchaseDocument: (purchase: { id: number; document_name: string | null }) =>
+      download(`/admin/purchases/${purchase.id}/document`, purchase.document_name || `compra-${purchase.id}`),
     coupons: () => request<{ data: AdminCoupon[] }>('/admin/coupons'),
     createCoupon: (payload: Partial<AdminCoupon> & { code: string; name: string; type: string; value: number }) =>
       request<{ message: string; data: AdminCoupon }>('/admin/coupons', { method: 'POST', body: json(payload) }),

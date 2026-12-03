@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Models\InventoryMovement;
 use App\Models\Product;
+use App\Models\Setting;
 use Illuminate\Http\Request;
 
 class ProductController extends AdminController
@@ -12,12 +12,59 @@ class ProductController extends AdminController
     {
         $products = Product::orderBy('sort')->orderBy('name')->get();
 
-        return response()->json(['data' => $products->map->toAdminArray()->values()]);
+        return response()->json([
+            'data' => $products->map->toAdminArray()->values(),
+            'shop' => $this->shopState(),
+        ]);
+    }
+
+    /** Interruptor global: enciende o apaga la tienda completa (página, inicio, menú y pedidos). */
+    public function updateShop(Request $request)
+    {
+        $data = $request->validate(['enabled' => ['required', 'boolean']]);
+
+        $before = $this->shopState();
+        Setting::setShopEnabled((bool) $data['enabled']);
+        $after = $this->shopState();
+        $this->audit($request, $data['enabled'] ? 'shop.enabled' : 'shop.disabled', 'setting', null, 'shop', $before, $after);
+
+        return response()->json([
+            'message' => $data['enabled'] ? 'Tienda habilitada.' : 'Tienda deshabilitada: ya no aparece en el sitio ni recibe pedidos.',
+            'shop' => $after,
+        ]);
+    }
+
+    /** Saca un producto del archivo. Vuelve oculto, con el mismo stock que tenía. */
+    public function restore(Request $request, Product $product)
+    {
+        if (! $product->archived_at) {
+            return response()->json(['message' => 'El producto no está archivado.'], 422);
+        }
+
+        $before = $product->toAdminArray();
+        $product->update(['archived_at' => null, 'is_active' => false]);
+        $this->audit($request, 'product.restored', 'product', $product->id, $product->name, $before, $product->toAdminArray());
+
+        return response()->json([
+            'message' => 'Producto restaurado. Quedó oculto: publicalo cuando esté listo.',
+            'data' => $product->toAdminArray(),
+        ]);
+    }
+
+    private function shopState(): array
+    {
+        return [
+            'enabled' => Setting::shopEnabled(),
+            'available' => Setting::shopAvailable(),
+            'visible_products' => Product::visible()->count(),
+        ];
     }
 
     public function store(Request $request)
     {
         $data = $this->validated($request);
+        // Un producto nuevo arranca sin stock: se carga desde Compras.
+        $data['stock'] = 0;
         $data['slug'] = $this->uniqueSlug(Product::class, $data['name']);
         $data['sort'] = $data['sort'] ?? (int) Product::max('sort') + 1;
         $data['is_active'] = $request->boolean('is_active', true);
@@ -35,27 +82,16 @@ class ProductController extends AdminController
     {
         $data = $this->validated($request);
         $data['is_active'] = $request->has('is_active') ? $request->boolean('is_active') : $product->is_active;
+        if ($product->archived_at && $data['is_active']) {
+            return response()->json([
+                'message' => 'El producto está archivado. Restauralo antes de publicarlo.',
+                'errors' => ['is_active' => ['El producto está archivado. Restauralo antes de publicarlo.']],
+            ], 422);
+        }
 
         $before = $product->toAdminArray();
-        $beforeStock = (int) $product->stock;
         $product->update($data);
         $product->refresh();
-        $afterStock = (int) $product->stock;
-        if ($beforeStock !== $afterStock) {
-            InventoryMovement::create([
-                'product_id' => $product->id,
-                'user_id' => $request->user()?->id,
-                'quantity' => $afterStock - $beforeStock,
-                'unit_cost_cents' => $product->cost_cents,
-                'stock_before' => $beforeStock,
-                'stock_after' => $afterStock,
-                'type' => 'admin.adjustment',
-                'reason' => 'adjustment',
-                'reference_type' => 'product',
-                'reference_id' => $product->id,
-                'note' => 'Ajuste manual desde administración',
-            ]);
-        }
         $this->audit($request, 'product.updated', 'product', $product->id, $product->name, $before, $product->toAdminArray());
 
         return response()->json([
@@ -67,26 +103,11 @@ class ProductController extends AdminController
     public function destroy(Request $request, Product $product)
     {
         $before = $product->toAdminArray();
-        $beforeStock = (int) $product->stock;
-        $product->update(['is_active' => false, 'stock' => 0]);
-        if ($beforeStock !== 0) {
-            InventoryMovement::create([
-                'product_id' => $product->id,
-                'user_id' => $request->user()?->id,
-                'quantity' => -$beforeStock,
-                'unit_cost_cents' => $product->cost_cents,
-                'stock_before' => $beforeStock,
-                'stock_after' => 0,
-                'type' => 'product.archived',
-                'reason' => 'other',
-                'reference_type' => 'product',
-                'reference_id' => $product->id,
-                'note' => 'Producto archivado desde administración',
-            ]);
-        }
+        // El stock no se toca: solo cambia con compras y ventas.
+        $product->update(['is_active' => false, 'archived_at' => now()]);
         $this->audit($request, 'product.archived', 'product', $product->id, $product->name, $before, $product->fresh()->toAdminArray());
 
-        return $this->archived('Producto archivado: ya no aparece en la tienda, pero sus pedidos quedan en el historial.');
+        return $this->archived('Producto archivado: ya no aparece en la tienda, pero sus pedidos y su stock quedan registrados.');
     }
 
     private function validated(Request $request): array
@@ -101,7 +122,6 @@ class ProductController extends AdminController
             'image_url' => ['nullable', 'string', 'max:500'],
             'category' => ['required', 'string', 'max:40'],
             'supplier' => ['nullable', 'string', 'max:120'],
-            'stock' => ['required', 'integer', 'min:0', 'max:100000'],
             'reorder_point' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'is_active' => ['sometimes', 'boolean'],
             'sort' => ['nullable', 'integer', 'min:0', 'max:9999'],

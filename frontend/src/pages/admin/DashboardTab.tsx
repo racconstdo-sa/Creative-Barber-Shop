@@ -7,7 +7,7 @@ import { formatMoney, statusLabel } from '../../lib/format'
 import type { AdminDashboard } from '../../types'
 import { Card, EmptyState, LoadingRows, SectionHeader, Tag, formatLongDateSafe } from './ui'
 
-export function DashboardTab() {
+export function DashboardTab({ onEditProduct }: { onEditProduct?: (productId: number) => void } = {}) {
   const { toast } = useToast()
   const [data, setData] = useState<AdminDashboard | null>(null)
   const [loading, setLoading] = useState(true)
@@ -86,6 +86,33 @@ export function DashboardTab() {
                 </div>
               )}
             </div>
+
+            {(data.alerts.price_alerts?.length ?? 0) > 0 && (
+              <div>
+                <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-red-300">Precio de venta por debajo del costo</p>
+                <div className="mt-2 space-y-2">
+                  {data.alerts.price_alerts!.map((product) => (
+                    <div key={product.id} className="flex flex-wrap items-center justify-between gap-2 border border-red-400/30 bg-red-500/[0.05] p-2.5 text-sm">
+                      <span>
+                        {product.name}
+                        <span className="ml-2 font-mono text-[10px] text-bone/50">
+                          venta {formatMoney(product.price_cents)} · costo <span className="text-red-300">{formatMoney(product.cost_cents || 0)}</span>
+                        </span>
+                      </span>
+                      {onEditProduct && (
+                        <button
+                          type="button"
+                          onClick={() => onEditProduct(product.id)}
+                          className="border border-brass/50 px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.12em] text-brass hover:bg-brass hover:text-ink"
+                        >
+                          Modificar precio
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div>
               <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-brass">Pedidos pendientes/listos</p>
