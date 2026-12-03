@@ -172,7 +172,7 @@ export function ReportsTab() {
               {data.inventory.low_stock.length > 0 ? (
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
-                    <thead><tr className="border-b border-bone/10 text-left font-mono text-[9px] uppercase tracking-[0.14em] text-bone/40"><th className="py-2 pr-2">Producto</th><th className="py-2 pr-2">SKU</th><th className="py-2 pr-2">Stock</th><th className="py-2 pr-2">Reorden</th><th className="py-2">Costo</th></tr></thead>
+                    <thead><tr className="border-b border-bone/10 text-left font-mono text-[9px] uppercase tracking-[0.14em] text-bone/40"><th className="py-2 pr-2">Producto</th><th className="py-2 pr-2">SKU</th><th className="py-2 pr-2">Stock</th><th className="py-2 pr-2">Mínimo</th><th className="py-2">Costo</th></tr></thead>
                     <tbody>{data.inventory.low_stock.map((p) => (<tr key={p.id} className="border-b border-bone/5"><td className="py-2 pr-2">{p.name}</td><td className="py-2 pr-2 font-mono text-[10px] text-bone/45">{p.sku || '—'}</td><td className="py-2 pr-2 text-amber-300">{p.stock}</td><td className="py-2 pr-2">{p.reorder_point}</td><td className="py-2 font-mono text-[11px]">{formatMoney(p.cost_cents)}</td></tr>))}</tbody>
                   </table>
                 </div>

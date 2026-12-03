@@ -10,6 +10,7 @@ import { api, ApiError } from '../lib/api'
 import { formatMoney } from '../lib/format'
 import { SitePageHero } from '../components/PageHero'
 import { Reveal } from '../components/Reveal'
+import { useSettings } from '../context/SettingsContext'
 
 const emptyForm = { customer_name: '', customer_phone: '', customer_email: '', notes: '' }
 
@@ -18,6 +19,7 @@ export function Cart() {
   const { user } = useAuth()
   const { toast } = useToast()
   const navigate = useNavigate()
+  const { site } = useSettings()
 
   const [form, setForm] = useState({
     ...emptyForm,
@@ -83,13 +85,27 @@ export function Cart() {
           {count === 0 ? (
             <div className="border border-ink/15 bg-paper p-8 text-center sm:p-14">
               <p className="font-display text-2xl font-extrabold tracking-tight">Tu carrito está vacío.</p>
-              <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-ink/55">
-                Hay pomadas, gorras y camisetas esperando. Todo se prueba en el studio antes de llevártelo.
-              </p>
-              <Link to="/tienda" className="btn-solid mt-7">
-                Ir a la tienda
-                <ArrowRightIcon className="h-3.5 w-3.5" />
-              </Link>
+              {site.shopOpen ? (
+                <>
+                  <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-ink/55">
+                    Hay pomadas, gorras y camisetas esperando. Todo se prueba en el studio antes de llevártelo.
+                  </p>
+                  <Link to="/tienda" className="btn-solid mt-7">
+                    Ir a la tienda
+                    <ArrowRightIcon className="h-3.5 w-3.5" />
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-ink/55">
+                    Por ahora no tenemos productos a la venta en línea. Mientras tanto, reservá tu corte.
+                  </p>
+                  <Link to="/reservar" className="btn-solid mt-7">
+                    Reservar cita
+                    <ArrowRightIcon className="h-3.5 w-3.5" />
+                  </Link>
+                </>
+              )}
             </div>
           ) : (
             <div className="grid gap-10 lg:grid-cols-[1fr_380px]">
@@ -211,6 +227,11 @@ export function Cart() {
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-3">
+                  {!site.shopEnabled && (
+                    <p className="border border-red-900/20 bg-red-50 p-3 text-xs leading-relaxed text-red-800">
+                      La tienda no está recibiendo pedidos por ahora. Podés guardar tu carrito y volver más tarde.
+                    </p>
+                  )}
                   <p className="eyebrow">Tus datos</p>
                   <label className="block">
                     <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.16em] text-ink/45">
@@ -261,7 +282,7 @@ export function Cart() {
 
                   {error && <p className="text-sm text-red-700">{error}</p>}
 
-                  <button type="submit" disabled={submitting} className="btn-solid w-full disabled:opacity-50">
+                  <button type="submit" disabled={submitting || !site.shopEnabled} className="btn-solid w-full disabled:opacity-50">
                     {submitting ? 'Enviando…' : 'Confirmar pedido'}
                     <ArrowRightIcon className="h-3.5 w-3.5" />
                   </button>

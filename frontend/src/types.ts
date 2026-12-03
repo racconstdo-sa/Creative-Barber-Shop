@@ -219,6 +219,8 @@ export type AdminOrder = Order & {
   id: number
   user_id: number | null
   payment_method?: PaymentMethod | null
+  /** N.º de transferencia o autorización de tarjeta. */
+  payment_reference?: string | null
   paid_at?: string | null
   updated_at: string
 }
@@ -312,6 +314,10 @@ export type SiteSettings = {
     slot_minutes: number
     /** Seña en línea vigente (0 = no se pide). */
     deposit_cents?: number
+    /** Interruptor global de la tienda (Admin → Tienda). */
+    shop_enabled?: boolean
+    /** Tienda encendida y con al menos un producto visible. */
+    shop_available?: boolean
   }
   /** Configuración de la seña (Admin). Solo se cobra si además Recurrente está configurado. */
   deposit?: { enabled: boolean; amount_cents: number }
@@ -457,9 +463,56 @@ export type AdminProduct = Product & {
   margin_cents?: number
   inventory_value_cents?: number
   low_stock?: boolean
+  /** El costo (última compra) iguala o supera el precio de venta: hay que subir el precio. */
+  price_alert?: boolean
   is_active: boolean
+  archived_at?: string | null
+  /** available = a la venta, sold_out = publicado sin stock, hidden = oculto al público, archived = retirado. */
+  availability: ProductAvailability
   sort: number
 }
+
+export type ProductAvailability = 'available' | 'sold_out' | 'hidden' | 'archived'
+
+export type AdminPurchase = {
+  id: number
+  document_number: string
+  supplier: string | null
+  purchased_at: string
+  has_document: boolean
+  document_name: string | null
+  total_cost_cents: number
+  note: string | null
+  user: { id: number; name: string } | null
+  items: { id: number; product_id: number; product_name: string | null; quantity: number; unit_cost_cents: number; line_total_cents: number }[]
+  units: number
+  created_at: string | null
+}
+
+/** Venta de la tienda (pedido entregado y cobrado), para Admin > Tienda. */
+export type AdminSale = {
+  id: number
+  code: string
+  customer_name: string
+  paid_at: string | null
+  payment_method: PaymentMethod | null
+  payment_reference: string | null
+  total_cents: number
+  discount_cents: number
+  units: number
+  items: { id: number; product_id: number | null; name: string; quantity: number; line_total_cents: number }[]
+}
+
+export type SalesSummary = { sales: number; units: number; total_cents: number }
+
+export type PurchasesSummary = { purchases: number; units: number; total_cost_cents: number }
+
+/** Filtros de Compras y Ventas en Admin > Tienda (vacío = sin filtrar). */
+export type ShopListFilters = { date_from?: string; date_to?: string; product_id?: string; q?: string; payment_method?: string }
+
+export type PriceAlert = { product_id: number; name: string; price_cents: number; cost_cents: number; previous_cost_cents: number }
+
+export type ShopState = { enabled: boolean; available: boolean; visible_products: number }
 
 export type AdminGalleryItem = GalleryItem & { sort: number; is_active: boolean }
 
@@ -522,6 +575,7 @@ export type AdminDashboard = {
   alerts: {
     low_stock_threshold: number
     low_stock: AdminProduct[]
+    price_alerts?: AdminProduct[]
     pending_orders: AdminOrder[]
   }
   today: {
@@ -752,7 +806,7 @@ export type CashSummary = {
   }
   barbers: CashBarberRow[]
   unpaid: { id: number; code: string; start_time: string; customer_name: string; barber_name: string | null; service_name: string | null; price_cents: number }[]
-  orders: { code: string; customer_name: string; total_cents: number; payment_method: PaymentMethod | null }[]
+  orders: { code: string; customer_name: string; total_cents: number; payment_method: PaymentMethod | null; payment_reference: string | null }[]
   /** Premios entregados con puntos ese día. */
   redemptions?: StaffRedemption[]
   closings: CashClosing[]

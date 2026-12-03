@@ -10,6 +10,9 @@ import { formatPhone } from '../../lib/phone'
 
 export const orderStatuses = ['pending', 'ready', 'delivered', 'cancelled'] as const
 
+/** Con tarjeta o transferencia se pide el n.º de comprobante (en efectivo no hay). */
+const needsReference = (method: CashMethod) => method === 'card' || method === 'transfer'
+
 export function OrdersTab() {
   const { toast } = useToast()
   const [items, setItems] = useState<AdminOrder[]>([])
@@ -35,11 +38,25 @@ export function OrdersTab() {
   }, [load])
 
   const [deliverMethod, setDeliverMethod] = useState<Record<number, CashMethod>>({})
+  const [deliverReference, setDeliverReference] = useState<Record<number, string>>({})
 
   const updateStatus = async (order: AdminOrder, status: string) => {
+    const method = deliverMethod[order.id] ?? 'cash'
+    const reference = (deliverReference[order.id] ?? '').trim()
+
+    if (status === 'delivered' && needsReference(method) && !reference) {
+      toast(method === 'card' ? 'Anotá el número de autorización del voucher de la tarjeta.' : 'Anotá el número de la transferencia.', 'error')
+      return
+    }
+
     setBusy(order.code)
     try {
-      const result = await api.admin.updateOrderStatus(order.id, status, status === 'delivered' ? (deliverMethod[order.id] ?? 'cash') : undefined)
+      const result = await api.admin.updateOrderStatus(
+        order.id,
+        status,
+        status === 'delivered' ? method : undefined,
+        status === 'delivered' && needsReference(method) ? reference : undefined,
+      )
       toast(result.message)
       await load()
     } catch (cause) {
@@ -150,6 +167,20 @@ export function OrdersTab() {
                     >
                       {Object.entries(cashMethodLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>
+                    {needsReference(deliverMethod[order.id] ?? 'cash') && (
+                      <input
+                        type="text"
+                        value={deliverReference[order.id] ?? ''}
+                        onChange={(e) => setDeliverReference((r) => ({ ...r, [order.id]: e.target.value }))}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') void updateStatus(order, 'delivered')
+                        }}
+                        maxLength={60}
+                        placeholder={(deliverMethod[order.id] ?? 'cash') === 'card' ? 'N.º de autorización' : 'N.º de transferencia'}
+                        aria-label={(deliverMethod[order.id] ?? 'cash') === 'card' ? 'Número de autorización de la tarjeta' : 'Número de transferencia'}
+                        className="field-light max-w-[190px] py-1.5 text-xs"
+                      />
+                    )}
                     <button
                       type="button"
                       disabled={busy === order.code}
@@ -163,6 +194,7 @@ export function OrdersTab() {
                 {order.status === 'delivered' && order.payment_method && (
                   <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-bone/45">
                     Pagado · {paymentLabels[order.payment_method]}
+                    {order.payment_reference && ` · N.º ${order.payment_reference}`}
                   </span>
                 )}
                 {(order.status === 'delivered' || order.status === 'cancelled') && (

@@ -8,24 +8,35 @@ import { formatMoney } from '../../lib/format'
 import type { AdminCoupon } from '../../types'
 import { EmptyState, Field, LoadingRows, SectionHeader, Select, Toggle } from './ui'
 
+/** Los montos se escriben en quetzales (acepta coma o punto) y se guardan en centavos. */
+const toCents = (value: string) => Math.max(0, Math.round((Number(value.replace(',', '.')) || 0) * 100))
+const toQuetzales = (cents: number) => (cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2))
+
+const emptyDraft = { code: '', name: '', type: 'percent', value: '10', min_total: '0', max_uses: '', starts_at: '', ends_at: '', is_active: true }
+
 export function CouponsTab() {
   const { toast } = useToast()
   const [items, setItems] = useState<AdminCoupon[]>([])
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState<AdminCoupon | null>(null)
   const [creating, setCreating] = useState(false)
-  const [draft, setDraft] = useState({ code: '', name: '', type: 'percent', value: '10', min_total_cents: '0', max_uses: '', starts_at: '', ends_at: '', is_active: true })
+  const [draft, setDraft] = useState(emptyDraft)
   const load = useCallback(async () => {
     setLoading(true)
     try { setItems((await api.admin.coupons()).data) } catch (cause) { toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos cargar cupones.', 'error') } finally { setLoading(false) }
   }, [toast])
   useEffect(() => { void load() }, [load])
-  const openNew = () => { setEditing(null); setDraft({ code: '', name: '', type: 'percent', value: '10', min_total_cents: '0', max_uses: '', starts_at: '', ends_at: '', is_active: true }); setCreating(true) }
-  const openEdit = (c: AdminCoupon) => { setEditing(c); setDraft({ code: c.code, name: c.name, type: c.type, value: String(c.value), min_total_cents: String(c.min_total_cents), max_uses: c.max_uses ? String(c.max_uses) : '', starts_at: c.starts_at ? c.starts_at.slice(0,16) : '', ends_at: c.ends_at ? c.ends_at.slice(0,16) : '', is_active: c.is_active }); setCreating(true) }
+  const openNew = () => { setEditing(null); setDraft(emptyDraft); setCreating(true) }
+  const openEdit = (c: AdminCoupon) => { setEditing(c); setDraft({ code: c.code, name: c.name, type: c.type, value: c.type === 'fixed' ? toQuetzales(c.value) : String(c.value), min_total: toQuetzales(c.min_total_cents), max_uses: c.max_uses ? String(c.max_uses) : '', starts_at: c.starts_at ? c.starts_at.slice(0,16) : '', ends_at: c.ends_at ? c.ends_at.slice(0,16) : '', is_active: c.is_active }); setCreating(true) }
   const save = async (e: FormEvent) => {
     e.preventDefault()
     try {
-      const payload = { code: draft.code.toUpperCase().trim(), name: draft.name, type: draft.type, value: Number(draft.value), min_total_cents: Number(draft.min_total_cents||0), max_uses: draft.max_uses ? Number(draft.max_uses) : null, starts_at: draft.starts_at || null, ends_at: draft.ends_at || null, is_active: draft.is_active }
+      const value = draft.type === 'fixed' ? toCents(draft.value) : Math.round(Number(draft.value.replace(',', '.')) || 0)
+      if (value < 1) {
+        toast(draft.type === 'fixed' ? 'Escribí cuántos quetzales descuenta el cupón.' : 'Escribí el porcentaje de descuento (1 a 100).', 'error')
+        return
+      }
+      const payload = { code: draft.code.toUpperCase().trim(), name: draft.name, type: draft.type, value, min_total_cents: toCents(draft.min_total), max_uses: draft.max_uses ? Number(draft.max_uses) : null, starts_at: draft.starts_at || null, ends_at: draft.ends_at || null, is_active: draft.is_active }
       if (editing) await api.admin.updateCoupon(editing.id, payload as any)
       else await api.admin.createCoupon(payload as any)
       toast(editing ? 'Cupón actualizado.' : 'Cupón creado.')
@@ -41,9 +52,13 @@ export function CouponsTab() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Código" value={draft.code} onChange={(v)=>setDraft(d=>({...d,code:v.toUpperCase()}))} required />
             <Field label="Nombre" value={draft.name} onChange={(v)=>setDraft(d=>({...d,name:v}))} required />
-            <Select label="Tipo" value={draft.type} onChange={(v)=>setDraft(d=>({...d,type:v}))} options={[{value:'percent',label:'Porcentaje'},{value:'fixed',label:'Monto fijo (centavos Q)'}]} />
-            <Field label="Valor" type="number" value={draft.value} onChange={(v)=>setDraft(d=>({...d,value:v}))} required />
-            <Field label="Mínimo (centavos)" type="number" value={draft.min_total_cents} onChange={(v)=>setDraft(d=>({...d,min_total_cents:v}))} />
+            <Select label="Tipo" value={draft.type} onChange={(v)=>setDraft(d=>({...d,type:v}))} options={[{value:'percent',label:'Porcentaje (%)'},{value:'fixed',label:'Monto fijo (Q)'}]} />
+            {draft.type === 'fixed' ? (
+              <Field label="Descuento (Q)" type="number" value={draft.value} onChange={(v)=>setDraft(d=>({...d,value:v}))} min={0.01} step="0.01" placeholder="25.00" hint="Quetzales que se restan del pedido." required />
+            ) : (
+              <Field label="Descuento (%)" type="number" value={draft.value} onChange={(v)=>setDraft(d=>({...d,value:v}))} min={1} max={100} step="1" placeholder="10" hint="Porcentaje del subtotal, de 1 a 100." required />
+            )}
+            <Field label="Compra mínima (Q)" type="number" value={draft.min_total} onChange={(v)=>setDraft(d=>({...d,min_total:v}))} min={0} step="0.01" placeholder="0" hint="Subtotal mínimo del carrito para usar el cupón. 0 = sin mínimo." />
             <Field label="Usos máx." type="number" value={draft.max_uses} onChange={(v)=>setDraft(d=>({...d,max_uses:v}))} />
             <Field label="Inicia" type="datetime-local" value={draft.starts_at} onChange={(v)=>setDraft(d=>({...d,starts_at:v}))} />
             <Field label="Vence" type="datetime-local" value={draft.ends_at} onChange={(v)=>setDraft(d=>({...d,ends_at:v}))} />

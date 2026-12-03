@@ -352,6 +352,10 @@ export type SiteConfig = {
   priceFrom: string
   pointsPerQuetzal: number
   cancellationHours: number
+  /** La tienda se muestra al público (encendida y con productos visibles). */
+  shopOpen: boolean
+  /** La tienda acepta pedidos (interruptor global del admin). */
+  shopEnabled: boolean
   hours: SiteHours[]
   hoursList: SiteHoursList[]
   palette: SitePalette
@@ -383,6 +387,8 @@ export function toSiteConfig(settings: SiteSettings): SiteConfig {
     priceFrom: settings.price_from || defaultSiteSettings.price_from,
     pointsPerQuetzal: settings.points_per_quetzal || defaultSiteSettings.points_per_quetzal,
     cancellationHours: settings.policies?.cancellation_hours ?? defaultSiteSettings.policies!.cancellation_hours,
+    shopOpen: settings.policies?.shop_available ?? true,
+    shopEnabled: settings.policies?.shop_enabled ?? true,
     hours: settings.hours?.length ? settings.hours : defaultSiteSettings.hours,
     hoursList: settings.hours_list?.length ? settings.hours_list : defaultSiteSettings.hours_list,
     palette: normalizePalette(settings.palette),

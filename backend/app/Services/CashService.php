@@ -145,7 +145,7 @@ class CashService
 
         $orders = $barberId ? collect() : Order::where('status', Order::STATUS_DELIVERED)
             ->whereDate('paid_at', $day)
-            ->get(['id', 'code', 'customer_name', 'total_cents', 'payment_method', 'paid_at']);
+            ->get(['id', 'code', 'customer_name', 'total_cents', 'payment_method', 'payment_reference', 'paid_at']);
 
         // Ventas de paquetes y tarjetas de regalo de ese día (el dinero entra ahora;
         // cuando después se usan, el turno ya no suma a la caja).
@@ -221,6 +221,7 @@ class CashService
                 'customer_name' => $o->customer_name,
                 'total_cents' => (int) $o->total_cents,
                 'payment_method' => $o->payment_method,
+                'payment_reference' => $o->payment_reference,
             ])->values(),
             // Premios entregados ese día con puntos (servicio o producto sin cobro).
             'redemptions' => Redemption::with(['reward', 'user', 'barber', 'usedBy'])

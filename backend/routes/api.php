@@ -16,6 +16,8 @@ use App\Http\Controllers\Admin\InsightsController as AdminInsightsController;
 use App\Http\Controllers\Admin\NotificationLogController as AdminNotificationLogController;
 use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\ProductController as AdminProductController;
+use App\Http\Controllers\Admin\PurchaseController as AdminPurchaseController;
+use App\Http\Controllers\Admin\SaleController as AdminSaleController;
 use App\Http\Controllers\Admin\ReportController as AdminReportController;
 use App\Http\Controllers\Admin\RedemptionController as AdminRedemptionController;
 use App\Http\Controllers\Admin\RewardController as AdminRewardController;
@@ -182,6 +184,12 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/products', [AdminProductController::class, 'store']);
             Route::put('/products/{product}', [AdminProductController::class, 'update']);
             Route::delete('/products/{product}', [AdminProductController::class, 'destroy']);
+            Route::post('/products/{product}/restore', [AdminProductController::class, 'restore']);
+            Route::put('/shop', [AdminProductController::class, 'updateShop']);
+            Route::get('/purchases', [AdminPurchaseController::class, 'index']);
+            Route::post('/purchases', [AdminPurchaseController::class, 'store']);
+            Route::get('/purchases/{purchase}/document', [AdminPurchaseController::class, 'document']);
+            Route::get('/sales', [AdminSaleController::class, 'index']);
 
             Route::get('/gallery', [AdminGalleryController::class, 'index']);
             Route::post('/gallery', [AdminGalleryController::class, 'store']);
@@ -220,7 +228,6 @@ Route::middleware('auth:sanctum')->group(function () {
 
         Route::middleware('permission:catalog.manage,inventory.manage')->group(function () {
             Route::get('/inventory-movements', [AdminInventoryMovementController::class, 'index']);
-            Route::post('/inventory-movements', [AdminInventoryMovementController::class, 'store']);
         });
 
         Route::middleware('permission:coupons.manage')->group(function () {

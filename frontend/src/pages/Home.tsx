@@ -62,7 +62,7 @@ export function Home() {
   const showServices = !services || featured.length > 0
   const showArchive = !galleryData || archiveItems.length > 0
   const showTeam = !barbers || barberItems.length > 0
-  const showShop = !products || shopItems.length > 0
+  const showShop = site.shopOpen && (!products || shopItems.length > 0)
 
   return (
     <>

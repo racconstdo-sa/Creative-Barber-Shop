@@ -8,6 +8,7 @@ use App\Models\Coupon;
 use App\Models\InventoryMovement;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\Setting;
 use App\Services\NotificationLogService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,10 @@ class OrderController extends Controller
 {
     public function store(Request $request)
     {
+        if (! Setting::shopEnabled()) {
+            throw ValidationException::withMessages(['items' => 'La tienda no está recibiendo pedidos por ahora.']);
+        }
+
         $data = $request->validate([
             'customer_name' => ['required', 'string', 'max:120'],
             'customer_phone' => ['required', 'string', 'max:30', new GuatemalaPhone],
@@ -34,7 +39,7 @@ class OrderController extends Controller
             $movements = [];
 
             foreach ($data['items'] as $item) {
-                $product = Product::where('is_active', true)->lockForUpdate()->find($item['product_id']);
+                $product = Product::visible()->lockForUpdate()->find($item['product_id']);
 
                 if (! $product) {
                     throw ValidationException::withMessages(['items' => 'Un producto ya no está disponible.']);
