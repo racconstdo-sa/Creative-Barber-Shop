@@ -9,6 +9,7 @@ import { LoadingRows } from './admin/ui'
 import { AdminSearch } from './admin/AdminSearch'
 import type { SearchFocus } from './admin/AdminSearch'
 import type { AdminSearchGroup, AdminSearchItem } from '../types'
+import { AdminNav, type NavGroup } from './admin/AdminNav'
 
 const BrandTab = lazy(() => import('./admin/BrandTab').then((m) => ({ default: m.BrandTab })))
 const ServicesTab = lazy(() => import('./admin/ServicesTab').then((m) => ({ default: m.ServicesTab })))
@@ -33,27 +34,48 @@ const CampaignsTab = lazy(() => import('./admin/CampaignsTab').then((m) => ({ de
 
 type Tab = 'dashboard' | 'cash' | 'prepaid' | 'appointments' | 'clients' | 'orders' | 'reports' | 'audit' | 'notifications' | 'users' | 'coupons' | 'campaigns' | 'rewards' | 'reviews' | 'shop' | 'services' | 'team' | 'gallery' | 'brand' | 'content'
 
-const tabs: { key: Tab; label: string; hint: string; icon: typeof ScissorsIcon }[] = [
-  { key: 'dashboard', label: 'Resumen', hint: 'KPIs y alertas', icon: ChartBarIcon },
-  { key: 'cash', label: 'Caja', hint: 'Cobros y cierre del día', icon: BanknotesIcon },
-  { key: 'prepaid', label: 'Paquetes y regalos', hint: 'Prepagos y gift cards', icon: TicketIcon },
-  { key: 'appointments', label: 'Citas', hint: 'Agenda y estados', icon: CalendarDaysIcon },
-  { key: 'clients', label: 'Clientes', hint: 'Historial y puntos', icon: UserCircleIcon },
-  { key: 'orders', label: 'Pedidos', hint: 'Retiros en studio', icon: ClipboardDocumentListIcon },
-  { key: 'reports', label: 'Reportes', hint: 'Caja y período', icon: TableCellsIcon },
-  { key: 'audit', label: 'Bitácora', hint: 'Cambios y control', icon: ShieldCheckIcon },
-  { key: 'notifications', label: 'Notificaciones', hint: 'Recordatorios y eventos', icon: BellIcon },
-  { key: 'users', label: 'Usuarios', hint: 'Roles y accesos', icon: UsersIcon },
-  { key: 'coupons', label: 'Cupones', hint: 'Promos y descuentos', icon: TagIcon },
-  { key: 'campaigns', label: 'Campañas', hint: 'Mensajes a clientes', icon: MegaphoneIcon },
-  { key: 'rewards', label: 'Premios', hint: 'Programa de puntos', icon: GiftIcon },
-  { key: 'reviews', label: 'Reseñas', hint: 'Opiniones de clientes', icon: StarIcon },
-  { key: 'shop', label: 'Tienda', hint: 'Productos y stock', icon: ShoppingBagIcon },
-  { key: 'services', label: 'Servicios', hint: 'Carta y precios', icon: ScissorsIcon },
-  { key: 'team', label: 'Equipo', hint: 'Barberos y horarios', icon: UserGroupIcon },
-  { key: 'gallery', label: 'Galería', hint: 'Fotos del studio', icon: PhotoIcon },
-  { key: 'brand', label: 'Marca y contacto', hint: 'Nombre, textos y datos', icon: BuildingStorefrontIcon },
-  { key: 'content', label: 'Contenido', hint: 'Legales y avisos', icon: DocumentTextIcon },
+// Menú agrupado por categorías; cada una se despliega en AdminNav.
+const navGroups: NavGroup<Tab>[] = [
+  {
+    label: 'Operación',
+    items: [
+      { key: 'dashboard', label: 'Resumen', hint: 'KPIs y alertas', icon: ChartBarIcon },
+      { key: 'cash', label: 'Caja', hint: 'Cobros y cierre del día', icon: BanknotesIcon },
+      { key: 'appointments', label: 'Citas', hint: 'Agenda y estados', icon: CalendarDaysIcon },
+      { key: 'orders', label: 'Pedidos', hint: 'Retiros en studio', icon: ClipboardDocumentListIcon },
+      { key: 'prepaid', label: 'Paquetes y regalos', hint: 'Prepagos y gift cards', icon: TicketIcon },
+    ],
+  },
+  {
+    label: 'Clientes',
+    items: [
+      { key: 'clients', label: 'Clientes', hint: 'Historial y puntos', icon: UserCircleIcon },
+      { key: 'rewards', label: 'Premios', hint: 'Programa de puntos', icon: GiftIcon },
+      { key: 'reviews', label: 'Reseñas', hint: 'Opiniones de clientes', icon: StarIcon },
+      { key: 'coupons', label: 'Cupones', hint: 'Promos y descuentos', icon: TagIcon },
+      { key: 'campaigns', label: 'Campañas', hint: 'Mensajes a clientes', icon: MegaphoneIcon },
+    ],
+  },
+  {
+    label: 'Sitio web',
+    items: [
+      { key: 'services', label: 'Servicios', hint: 'Carta y precios', icon: ScissorsIcon },
+      { key: 'shop', label: 'Tienda', hint: 'Productos y stock', icon: ShoppingBagIcon },
+      { key: 'team', label: 'Equipo', hint: 'Barberos y horarios', icon: UserGroupIcon },
+      { key: 'gallery', label: 'Galería', hint: 'Fotos del studio', icon: PhotoIcon },
+      { key: 'brand', label: 'Marca y contacto', hint: 'Nombre, textos y datos', icon: BuildingStorefrontIcon },
+      { key: 'content', label: 'Contenido', hint: 'Legales y avisos', icon: DocumentTextIcon },
+    ],
+  },
+  {
+    label: 'Gestión',
+    items: [
+      { key: 'reports', label: 'Reportes', hint: 'Caja y período', icon: TableCellsIcon },
+      { key: 'notifications', label: 'Notificaciones', hint: 'Recordatorios y eventos', icon: BellIcon },
+      { key: 'users', label: 'Usuarios', hint: 'Roles y accesos', icon: UsersIcon },
+      { key: 'audit', label: 'Bitácora', hint: 'Cambios y control', icon: ShieldCheckIcon },
+    ],
+  },
 ]
 
 const tabPermissions: Record<Tab, string | string[]> = {
@@ -89,11 +111,15 @@ export function Admin() {
   const [searchFocus, setSearchFocus] = useState<SearchFocus | null>(null)
   const perms = user?.permissions ?? (user?.role === 'admin' ? ['*'] : [])
   const can = (p: string | string[]) => perms.includes('*') || (Array.isArray(p) ? p.some((x) => perms.includes(x)) : perms.includes(p))
-  const visibleTabs = tabs.filter((t) => can(tabPermissions[t.key]))
+  // Solo las secciones que el usuario puede abrir; las categorías vacías no se muestran.
+  const visibleGroups = navGroups
+    .map((g) => ({ ...g, items: g.items.filter((t) => can(tabPermissions[t.key])) }))
+    .filter((g) => g.items.length > 0)
+  const visibleTabs = visibleGroups.flatMap((g) => g.items)
   const activeTab = visibleTabs.some((t) => t.key === tab) ? tab : (visibleTabs[0]?.key ?? 'dashboard')
 
   const openSearchResult = (group: AdminSearchGroup, item: AdminSearchItem | null, query: string) => {
-    const target = tabs.find((t) => t.key === group.tab)?.key
+    const target = navGroups.flatMap((g) => g.items).find((t) => t.key === group.tab)?.key
     if (!target) return
     setTab(target)
     if (group.type === 'products' && item) {
@@ -212,33 +238,7 @@ export function Admin() {
         </div>
 
         <div className="mt-8 grid gap-8 lg:grid-cols-[240px_1fr]">
-          <nav className="flex gap-2 overflow-x-auto pb-2 no-scrollbar lg:flex-col lg:overflow-visible lg:pb-0">
-            {tabs.map((item) => {
-              const Icon = item.icon
-              const active = tab === item.key
-
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setTab(item.key)}
-                  className={`flex shrink-0 items-center gap-3 border px-4 py-3 text-left transition-colors ${
-                    active
-                      ? 'border-brass bg-brass text-ink'
-                      : 'border-bone/15 text-bone/60 hover:border-bone/40 hover:text-bone'
-                  }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span>
-                    <span className="block font-mono text-[10px] uppercase tracking-[0.14em]">{item.label}</span>
-                    <span className={`mt-0.5 hidden text-[11px] lg:block ${active ? 'text-ink/60' : 'text-bone/35'}`}>
-                      {item.hint}
-                    </span>
-                  </span>
-                </button>
-              )
-            })}
-          </nav>
+          <AdminNav groups={visibleGroups} active={activeTab} onSelect={setTab} />
 
           <div className="min-w-0">
             <Suspense fallback={<LoadingRows />}>
