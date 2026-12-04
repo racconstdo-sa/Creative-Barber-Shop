@@ -7,13 +7,14 @@ import { cashMethodLabels, formatDateTime, formatMoney, paymentLabels, statusLab
 import type { AdminOrder, CashMethod } from '../../types'
 import { EmptyState, LoadingRows, SectionHeader } from './ui'
 import { formatPhone } from '../../lib/phone'
+import type { SearchFocus } from './AdminSearch'
 
 export const orderStatuses = ['pending', 'ready', 'delivered', 'cancelled'] as const
 
 /** Con tarjeta o transferencia se pide el n.º de comprobante (en efectivo no hay). */
 const needsReference = (method: CashMethod) => method === 'card' || method === 'transfer'
 
-export function OrdersTab() {
+export function OrdersTab({ focus }: { focus?: SearchFocus | null } = {}) {
   const { toast } = useToast()
   const [items, setItems] = useState<AdminOrder[]>([])
   const [summary, setSummary] = useState<Record<string, number>>({})
@@ -36,6 +37,28 @@ export function OrdersTab() {
   useEffect(() => {
     void load()
   }, [load])
+
+  // Buscador global: resalta el pedido elegido o filtra la lista con el texto buscado.
+  const [highlight, setHighlight] = useState<string | null>(null)
+  const [filterQ, setFilterQ] = useState('')
+  useEffect(() => {
+    if (!focus) return
+    setHighlight(focus.code ?? null)
+    setFilterQ(focus.code ? '' : (focus.q ?? ''))
+  }, [focus])
+  useEffect(() => {
+    if (!highlight || loading) return
+    document.getElementById(`order-${highlight}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    const timer = window.setTimeout(() => setHighlight(null), 4000)
+    return () => window.clearTimeout(timer)
+  }, [highlight, loading])
+  const needle = filterQ.trim().toLowerCase()
+  const needleDigits = needle.replace(/\D+/g, '')
+  const visible = needle
+    ? items.filter((o) =>
+        [o.code, o.customer_name, o.customer_email].some((v) => (v ?? '').toLowerCase().includes(needle)) ||
+        (needleDigits.length >= 4 && (o.customer_phone ?? '').replace(/\D+/g, '').includes(needleDigits)))
+    : items
 
   const [deliverMethod, setDeliverMethod] = useState<Record<number, CashMethod>>({})
   const [deliverReference, setDeliverReference] = useState<Record<number, string>>({})
@@ -105,8 +128,22 @@ export function OrdersTab() {
         <EmptyState text="Todavía no hay pedidos." />
       ) : (
         <div className="space-y-3">
-          {items.map((order) => (
-            <div key={order.code} className="border border-bone/12 bg-white/[0.02] p-4 sm:p-5">
+          {needle && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border border-brass/40 bg-brass/10 px-4 py-2 text-sm">
+              <span>
+                {visible.length} pedido(s) con <strong>«{filterQ}»</strong>
+              </span>
+              <button type="button" onClick={() => setFilterQ('')} className="font-mono text-[10px] uppercase tracking-[0.14em] text-bone/70 hover:text-bone">
+                Quitar filtro
+              </button>
+            </div>
+          )}
+          {visible.map((order) => (
+            <div
+              key={order.code}
+              id={`order-${order.code}`}
+              className={`border p-4 transition-colors duration-700 sm:p-5 ${highlight === order.code ? 'border-brass bg-brass/10' : 'border-bone/12 bg-white/[0.02]'}`}
+            >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-bone/35">{order.code}</p>

@@ -9,8 +9,9 @@ import { formatDate, formatMoney, statusLabel } from '../../lib/format'
 import type { AdminClient, AdminClientDetail } from '../../types'
 import { Card, EmptyState, LoadingRows, SectionHeader } from './ui'
 import { formatPhone } from '../../lib/phone'
+import type { SearchFocus } from './AdminSearch'
 
-export function ClientsTab() {
+export function ClientsTab({ focus }: { focus?: SearchFocus | null } = {}) {
   const { toast } = useToast()
   const [items, setItems] = useState<AdminClient[]>([])
   const [meta, setMeta] = useState({ current_page: 1, last_page: 1, per_page: 30, total: 0 })
@@ -53,6 +54,17 @@ export function ClientsTab() {
       setDetailLoading(false)
     }
   }
+
+  // Llegada desde el buscador global: abre el cliente o filtra la lista.
+  useEffect(() => {
+    if (!focus) return
+    if (focus.q !== undefined) {
+      setQ(focus.q)
+      void load(1, focus.q)
+    }
+    if (focus.id) void open(focus.id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus])
 
   const search = (event: FormEvent) => {
     event.preventDefault()

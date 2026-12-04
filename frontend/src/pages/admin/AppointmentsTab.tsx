@@ -12,6 +12,7 @@ import { WaitlistPanel } from './WaitlistPanel'
 import { ClosuresPanel } from './ClosuresPanel'
 import { Card, EmptyState, Field, LoadingRows, SectionHeader, Select, TextArea } from './ui'
 import { formatPhone } from '../../lib/phone'
+import type { SearchFocus } from './AdminSearch'
 
 export const appointmentStatuses: AppointmentStatus[] = ['pending', 'confirmed', 'completed', 'cancelled', 'no_show']
 
@@ -81,7 +82,7 @@ export function WeekAgenda({ from, to, appointments }: { from: string; to: strin
   )
 }
 
-export function AppointmentsTab() {
+export function AppointmentsTab({ focus }: { focus?: SearchFocus | null } = {}) {
   const { toast } = useToast()
   const [viewMode, setViewMode] = useState<'list' | 'day' | 'week'>('list')
   const [calDate, setCalDate] = useState(() => new Date().toLocaleDateString('en-CA'))
@@ -95,16 +96,16 @@ export function AppointmentsTab() {
   const [editing, setEditing] = useState<Record<number, { status: AppointmentStatus; notes: string }>>({})
   const [reschedule, setReschedule] = useState<Record<number, { open: boolean; service_id: string; barber_id: string; date: string; start_time: string; slots: string[]; loadingSlots: boolean }>>({})
 
-  const load = useCallback(async (nextPage = page) => {
+  const load = useCallback(async (nextPage = page, f = filters) => {
     setLoading(true)
     try {
       const data = await api.admin.appointments({
         page: nextPage,
         per_page: 20,
-        date: filters.date || undefined,
-        status: filters.status || undefined,
-        barber_id: filters.barber_id ? Number(filters.barber_id) : undefined,
-        q: filters.q || undefined,
+        date: f.date || undefined,
+        status: f.status || undefined,
+        barber_id: f.barber_id ? Number(f.barber_id) : undefined,
+        q: f.q || undefined,
       })
       setResult(data)
       setPage(nextPage)
@@ -119,9 +120,21 @@ export function AppointmentsTab() {
   }, [filters, page, toast])
 
   useEffect(() => {
-    void load(1)
+    // Si se llegó desde el buscador global, el efecto de abajo hace la primera carga.
+    if (!focus) void load(1)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Llegada desde el buscador global: lista filtrada por el código de la cita (o el texto
+  // buscado), sin fecha ni estado para que no quede escondida.
+  useEffect(() => {
+    if (!focus) return
+    const next = { date: '', status: '', barber_id: '', q: focus.code ?? focus.q ?? '' }
+    setViewMode('list')
+    setFilters(next)
+    void load(1, next)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus])
 
   const weekRange = useMemo(() => {
     const d = new Date(calDate + 'T00:00:00')

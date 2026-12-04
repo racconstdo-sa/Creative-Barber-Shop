@@ -6,6 +6,9 @@ import { AuthForm } from '../components/AuthForm'
 import { useAuth } from '../context/AuthContext'
 import { useSettings } from '../context/SettingsContext'
 import { LoadingRows } from './admin/ui'
+import { AdminSearch } from './admin/AdminSearch'
+import type { SearchFocus } from './admin/AdminSearch'
+import type { AdminSearchGroup, AdminSearchItem } from '../types'
 
 const BrandTab = lazy(() => import('./admin/BrandTab').then((m) => ({ default: m.BrandTab })))
 const ServicesTab = lazy(() => import('./admin/ServicesTab').then((m) => ({ default: m.ServicesTab })))
@@ -82,10 +85,31 @@ export function Admin() {
   const [tab, setTab] = useState<Tab>('dashboard')
   // Producto a abrir en Tienda (p. ej. desde la alerta de precio del Dashboard).
   const [shopFocus, setShopFocus] = useState<number | null>(null)
+  // Resultado elegido en el buscador global, para que la pestaña lo abra.
+  const [searchFocus, setSearchFocus] = useState<SearchFocus | null>(null)
   const perms = user?.permissions ?? (user?.role === 'admin' ? ['*'] : [])
   const can = (p: string | string[]) => perms.includes('*') || (Array.isArray(p) ? p.some((x) => perms.includes(x)) : perms.includes(p))
   const visibleTabs = tabs.filter((t) => can(tabPermissions[t.key]))
   const activeTab = visibleTabs.some((t) => t.key === tab) ? tab : (visibleTabs[0]?.key ?? 'dashboard')
+
+  const openSearchResult = (group: AdminSearchGroup, item: AdminSearchItem | null, query: string) => {
+    const target = tabs.find((t) => t.key === group.tab)?.key
+    if (!target) return
+    setTab(target)
+    if (group.type === 'products' && item) {
+      setShopFocus(item.id)
+      return
+    }
+    // Sin item = "Ver todos": la pestaña filtra su lista con el mismo texto.
+    setSearchFocus({
+      type: group.type,
+      id: item?.id,
+      code: item?.code,
+      q: item ? (group.type === 'users' ? item.email : undefined) : query,
+      key: Date.now(),
+    })
+  }
+  const focusFor = (type: SearchFocus['type']) => (searchFocus?.type === type ? searchFocus : null)
 
   if (loading) {
     return (
@@ -183,6 +207,10 @@ export function Admin() {
           </div>
         </div>
 
+        <div className="mt-8">
+          <AdminSearch onSelect={openSearchResult} />
+        </div>
+
         <div className="mt-8 grid gap-8 lg:grid-cols-[240px_1fr]">
           <nav className="flex gap-2 overflow-x-auto pb-2 no-scrollbar lg:flex-col lg:overflow-visible lg:pb-0">
             {tabs.map((item) => {
@@ -221,19 +249,19 @@ export function Admin() {
             )}
             {activeTab === 'cash' && <CashTab />}
             {activeTab === 'prepaid' && <PrepaidTab />}
-            {activeTab === 'appointments' && <AppointmentsTab />}
-            {activeTab === 'clients' && <ClientsTab />}
-            {activeTab === 'orders' && <OrdersTab />}
+            {activeTab === 'appointments' && <AppointmentsTab focus={focusFor('appointments')} />}
+            {activeTab === 'clients' && <ClientsTab focus={focusFor('clients')} />}
+            {activeTab === 'orders' && <OrdersTab focus={focusFor('orders')} />}
             {activeTab === 'reports' && <ReportsTab />}
             {activeTab === 'audit' && <AuditTab />}
             {activeTab === 'notifications' && <NotificationsTab />}
-            {activeTab === 'users' && <UsersTab />}
+            {activeTab === 'users' && <UsersTab focus={focusFor('users')} />}
             {activeTab === 'coupons' && <CouponsTab />}
             {activeTab === 'campaigns' && <CampaignsTab />}
             {activeTab === 'rewards' && <RewardsTab />}
             {activeTab === 'reviews' && <ReviewsTab />}
             {activeTab === 'shop' && <ShopTab focusProductId={shopFocus} onFocusHandled={() => setShopFocus(null)} />}
-            {activeTab === 'services' && <ServicesTab />}
+            {activeTab === 'services' && <ServicesTab focus={focusFor('services')} />}
             {activeTab === 'team' && <TeamTab />}
             {activeTab === 'gallery' && <GalleryTab />}
             {activeTab === 'brand' && <BrandTab />}

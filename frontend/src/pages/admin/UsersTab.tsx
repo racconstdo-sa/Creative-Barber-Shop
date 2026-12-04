@@ -6,15 +6,17 @@ import { api, ApiError } from '../../lib/api'
 import type { AdminBarber, AdminPermissionsPayload, AdminUser } from '../../types'
 import { Card, EmptyState, Field, LoadingRows, SectionHeader } from './ui'
 import { formatPhone } from '../../lib/phone'
+import type { SearchFocus } from './AdminSearch'
 
 export const roleLabels: Record<string, string> = { client: 'Cliente', barber: 'Barbero', receptionist: 'Recepción', admin: 'Admin' }
 
-export function UsersTab() {
+export function UsersTab({ focus }: { focus?: SearchFocus | null } = {}) {
   const { toast } = useToast()
   const { user: me } = useAuth()
   const [items, setItems] = useState<AdminUser[]>([])
   const [loading, setLoading] = useState(true)
-  const [q, setQ] = useState('')
+  // Desde el buscador global llega el correo del usuario (o el texto de "Ver todos").
+  const [q, setQ] = useState(focus?.q ?? '')
   const [busy, setBusy] = useState<number | null>(null)
   const [permConfig, setPermConfig] = useState<AdminPermissionsPayload | null>(null)
   const [roleDrafts, setRoleDrafts] = useState<Record<string, string[]>>({})
@@ -40,6 +42,9 @@ export function UsersTab() {
   }, [q, toast])
 
   useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    if (focus?.q !== undefined) setQ(focus.q)
+  }, [focus])
 
   const changeRole = async (u: AdminUser, role: string) => {
     setBusy(u.id)

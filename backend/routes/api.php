@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Admin\AppointmentController as AdminAppointmentController;
+use App\Http\Controllers\Admin\SearchController as AdminSearchController;
 use App\Http\Controllers\Admin\AuditLogController as AdminAuditLogController;
 use App\Http\Controllers\Admin\BarberController as AdminBarberController;
 use App\Http\Controllers\Admin\CashController as AdminCashController;
@@ -120,6 +121,9 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     Route::middleware('role:admin,receptionist')->prefix('admin')->group(function () {
+        // Buscador global: cada grupo de resultados respeta el permiso de su pestaña.
+        Route::get('/search', AdminSearchController::class)->middleware('throttle:90,1');
+
         Route::middleware('permission:dashboard.view')->group(function () {
             Route::get('/dashboard', [AdminDashboardController::class, 'show']);
         });
