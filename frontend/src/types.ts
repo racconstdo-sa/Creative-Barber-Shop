@@ -923,3 +923,26 @@ export type AdminCampaign = {
   created_by: string | null
   created_at: string | null
 }
+
+/* Buscador global del admin (GET /api/admin/search). */
+export type AdminSearchType = 'clients' | 'appointments' | 'orders' | 'products' | 'services' | 'users'
+
+export type AdminSearchItem = {
+  id: number
+  title: string
+  subtitle: string
+  /** Estado (pending, archived…) o código de miembro, según el tipo. */
+  badge: string | null
+  /** Código de cita o pedido. */
+  code?: string
+  email?: string
+}
+
+export type AdminSearchGroup = {
+  type: AdminSearchType
+  label: string
+  /** Pestaña del admin donde vive el resultado. */
+  tab: string
+  items: AdminSearchItem[]
+  has_more: boolean
+}

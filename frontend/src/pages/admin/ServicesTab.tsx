@@ -7,6 +7,7 @@ import { api, ApiError } from '../../lib/api'
 import { formatMoney } from '../../lib/format'
 import type { AdminService, AdminServiceCategory } from '../../types'
 import { Card, EmptyState, Field, FormActions, LoadingRows, SectionHeader, Select, Tag, TextArea, Toggle } from './ui'
+import type { SearchFocus } from './AdminSearch'
 
 export type ServiceDraft = {
   name: string
@@ -31,7 +32,7 @@ export const emptyService: ServiceDraft = {
   sort: '0',
 }
 
-export function ServicesTab() {
+export function ServicesTab({ focus }: { focus?: SearchFocus | null } = {}) {
   const { toast } = useToast()
   const [items, setItems] = useState<AdminService[]>([])
   const [categories, setCategories] = useState<AdminServiceCategory[]>([])
@@ -55,6 +56,17 @@ export function ServicesTab() {
   useEffect(() => {
     void load()
   }, [load])
+
+  // Llegada desde el buscador global: abre el formulario de ese servicio.
+  useEffect(() => {
+    if (!focus?.id || loading) return
+    const item = items.find((service) => service.id === focus.id)
+    if (item) {
+      setEditing(item)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus, loading])
 
   const archive = async (item: AdminService) => {
     setBusy(item.id)

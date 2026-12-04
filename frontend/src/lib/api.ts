@@ -1,4 +1,5 @@
 import type {
+  AdminSearchGroup,
   BarberClientLookup,
   RedemptionFilters,
   RedemptionsPage,
@@ -646,6 +647,8 @@ export const api = {
       const qs = search.toString()
       return request<{ data: AdminAuditLog[]; meta: { current_page: number; last_page: number; per_page: number; total: number } }>(`/admin/audit-logs${qs ? `?${qs}` : ''}`)
     },
+    search: (q: string, signal?: AbortSignal) =>
+      request<{ query: string; groups: AdminSearchGroup[] }>(`/admin/search?q=${encodeURIComponent(q)}`, { signal }),
     users: (params?: { q?: string; role?: string }) => {
       const search = new URLSearchParams()
       if (params) for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && String(v) !== '') search.set(k, String(v))
