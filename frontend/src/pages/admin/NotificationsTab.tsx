@@ -6,6 +6,16 @@ import type { AdminNotificationLog, WhatsAppStatus } from '../../types'
 import { Card, EmptyState, Field, LoadingRows, SectionHeader } from './ui'
 import { formatDateTimeFull } from '../../lib/format'
 import { MessageTemplatesCard } from './MessageTemplatesCard'
+import { NotificationRulesCard } from './NotificationRulesCard'
+
+type Section = 'log' | 'rules' | 'messages' | 'whatsapp'
+
+const sections: { key: Section; label: string }[] = [
+  { key: 'log', label: 'Registro' },
+  { key: 'rules', label: 'Reglas' },
+  { key: 'messages', label: 'Mensajes' },
+  { key: 'whatsapp', label: 'WhatsApp' },
+]
 
 const waLabels: Record<string, string> = {
   connected: 'Conectado',
@@ -110,7 +120,40 @@ function WhatsAppCard() {
   )
 }
 
-export function NotificationsTab() {
+/** canConfigure: puede tocar reglas, mensajes y WhatsApp (permiso settings.manage). */
+export function NotificationsTab({ canConfigure = false }: { canConfigure?: boolean }) {
+  const [section, setSection] = useState<Section>('log')
+  const [focusTemplate, setFocusTemplate] = useState<string | null>(null)
+  const visible = canConfigure ? sections : sections.filter((s) => s.key === 'log')
+
+  return (
+    <div className="space-y-5">
+      <SectionHeader title="Notificaciones" description="Avisos a clientes, al equipo y a los barberos por WhatsApp o correo." />
+      {visible.length > 1 && (
+        <div role="tablist" aria-label="Secciones de notificaciones" className="flex flex-wrap gap-1 border-b border-bone/10">
+          {visible.map((s) => (
+            <button
+              key={s.key}
+              type="button"
+              role="tab"
+              aria-selected={section === s.key}
+              onClick={() => { setSection(s.key); if (s.key !== 'messages') setFocusTemplate(null) }}
+              className={`-mb-px border-b-2 px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] transition-colors ${section === s.key ? 'border-brass text-bone' : 'border-transparent text-bone/45 hover:text-bone'}`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {section === 'log' && <NotificationLogCard />}
+      {section === 'rules' && <NotificationRulesCard onEditText={(key) => { setFocusTemplate(key); setSection('messages') }} />}
+      {section === 'messages' && <MessageTemplatesCard focusKey={focusTemplate} />}
+      {section === 'whatsapp' && <WhatsAppCard />}
+    </div>
+  )
+}
+
+function NotificationLogCard() {
   const { toast } = useToast()
   const [items, setItems] = useState<AdminNotificationLog[]>([])
   const [loading, setLoading] = useState(true)
@@ -155,11 +198,10 @@ export function NotificationsTab() {
   const statusLabel: Record<string, string> = { logged: 'Pendiente', queued: 'En cola', sent: 'Enviado', failed: 'Falló', skipped: 'Omitido' }
 
   return (
-    <div className="space-y-5">
-      <SectionHeader title="Notificaciones" description="Avisos a clientes y barberos por WhatsApp o correo." action={<button type="button" onClick={() => void sendPending()} disabled={busy === 'pending'} className="btn-brass disabled:opacity-40">{busy === 'pending' ? 'Procesando...' : 'Enviar pendientes'}</button>} />
-      <WhatsAppCard />
-      <MessageTemplatesCard />
-      <Card title="Registro" description="Eventos de citas, pedidos y recordatorios. Podés reintentar envíos fallidos o pendientes.">
+    <Card title="Registro" description="Todo lo que se avisó o se intentó avisar. Podés reintentar envíos fallidos o pendientes.">
+        <div className="mb-4 flex justify-end">
+          <button type="button" onClick={() => void sendPending()} disabled={busy === 'pending'} className="btn-brass disabled:opacity-40">{busy === 'pending' ? 'Procesando...' : 'Enviar pendientes'}</button>
+        </div>
         <form onSubmit={(e) => { e.preventDefault(); void load() }} className="mb-4 flex gap-3">
           <div className="flex-1"><Field label="Buscar" value={q} onChange={setQ} placeholder="Tipo, destinatario, asunto..." /></div>
           <div className="flex items-end"><button type="submit" className="btn-brass">Buscar</button></div>
@@ -187,7 +229,6 @@ export function NotificationsTab() {
             </table>
           </div>
         )}
-      </Card>
-    </div>
+    </Card>
   )
 }

@@ -128,7 +128,8 @@ class BarberController extends Controller
 
         [$appointment, $points] = $result;
 
-        app(NotificationLogService::class)->log([
+        // Con puntos sale un solo mensaje (puntos y saldo); sin puntos, el de cita validada.
+        $loyalty->notifyPointsEarned($appointment, $points) || app(NotificationLogService::class)->log([
             'user_id' => $appointment->user_id,
             'type' => 'appointment.checked_in',
             ...NotificationLogService::customerTarget($appointment->customer_email, $appointment->customer_phone),
@@ -326,6 +327,8 @@ class BarberController extends Controller
 
             return [$appointment, $points];
         });
+
+        $loyalty->notifyPointsEarned($appointment, $points);
 
         $audit->log($actor, 'appointment.walk_in', 'appointment', $appointment->id, $appointment->code, null, [
             'client' => $appointment->customer_name,

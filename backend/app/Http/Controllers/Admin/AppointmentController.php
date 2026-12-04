@@ -223,6 +223,10 @@ class AppointmentController extends Controller
             ];
         });
 
+        if ($result['awarded_now'] > 0) {
+            $this->loyaltyService->notifyPointsEarned($result['appointment'], $result['awarded_now']);
+        }
+
         $this->audit->log(
             $request->user(),
             'appointment.updated',

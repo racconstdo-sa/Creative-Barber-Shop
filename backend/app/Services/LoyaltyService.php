@@ -75,6 +75,54 @@ class LoyaltyService
         });
     }
 
+    /**
+     * Aviso al cliente de los puntos que sumó con un corte, con su saldo y, si aplica, el
+     * premio que ya puede canjear o el que tiene cerca (según la regla, por defecto a 100 pts).
+     * Devuelve false si no se mandó (sin puntos, sin cuenta o regla apagada).
+     */
+    public function notifyPointsEarned(Appointment $appointment, int $points): bool
+    {
+        if ($points <= 0 || ! NotificationRules::enabled('loyalty.points_earned')) {
+            return false;
+        }
+        $appointment->loadMissing(['user', 'service', 'barber']);
+        $user = $appointment->user;
+        if (! $user) {
+            return false;
+        }
+
+        $balance = $user->pointsBalance();
+        $threshold = max(0, (int) (NotificationRules::rule('loyalty.points_earned')['near_threshold'] ?? NotificationRules::DEFAULT_NEAR_THRESHOLD));
+        $rewards = Reward::where('is_active', true)
+            ->where(fn ($q) => $q->whereNull('stock')->orWhere('stock', '>', 0))
+            ->orderBy('points_cost')
+            ->get(['id', 'name', 'points_cost']);
+        $ready = $rewards->filter(fn (Reward $r) => $r->points_cost <= $balance)->last();
+        $next = $rewards->first(fn (Reward $r) => $r->points_cost > $balance);
+        $missing = $next ? $next->points_cost - $balance : null;
+        $near = $missing !== null && $missing <= $threshold;
+
+        $log = app(NotificationLogService::class)->log([
+            'user_id' => $user->id,
+            'type' => 'loyalty.points_earned',
+            ...NotificationLogService::customerTarget($appointment->customer_email ?: $user->email, $appointment->customer_phone ?: $user->phone),
+            'subject' => "Sumaste {$points} puntos",
+            'template' => ['loyalty.points_earned', MessageTemplates::appointmentVars($appointment) + [
+                'nombre' => MessageTemplates::firstName($user->name ?: $appointment->customer_name),
+                'puntos' => (string) $points,
+                'saldo' => (string) $balance,
+                'premio_listo' => (string) ($ready?->name ?? ''),
+                'premio' => $near ? (string) $next->name : '',
+                'faltan' => $near ? (string) $missing : '',
+            ]],
+            'related_type' => 'appointment',
+            'related_id' => $appointment->id,
+            'meta' => ['code' => $appointment->code, 'points' => $points, 'balance' => $balance, 'ready_reward_id' => $ready?->id, 'near_reward_id' => $near ? $next->id : null],
+        ]);
+
+        return $log !== null;
+    }
+
     public function balance(User $user): int
     {
         return $user->pointsBalance();
