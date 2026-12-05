@@ -254,7 +254,7 @@ export function Admin() {
             {activeTab === 'orders' && <OrdersTab focus={focusFor('orders')} />}
             {activeTab === 'reports' && <ReportsTab />}
             {activeTab === 'audit' && <AuditTab />}
-            {activeTab === 'notifications' && <NotificationsTab />}
+            {activeTab === 'notifications' && <NotificationsTab canConfigure={can('settings.manage')} />}
             {activeTab === 'users' && <UsersTab focus={focusFor('users')} />}
             {activeTab === 'coupons' && <CouponsTab />}
             {activeTab === 'campaigns' && <CampaignsTab />}

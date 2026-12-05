@@ -10,6 +10,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Services\NotificationLogService;
+use App\Services\StaffAlertService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -137,11 +138,28 @@ class OrderController extends Controller
             'related_id' => $order->id,
             'meta' => ['code' => $order->code, 'status' => $order->status, 'total_cents' => $order->total_cents],
         ]);
+        $this->alertStaff($order);
 
         return response()->json([
             'message' => 'Pedido recibido. Te avisamos cuando esté listo para recoger.',
             'order' => $order->toPublicArray(),
         ], 201);
+    }
+
+    /** Aviso de pedido nuevo y, si alguna venta dejó poco stock, de stock bajo. */
+    private function alertStaff(Order $order): void
+    {
+        try {
+            $alerts = app(StaffAlertService::class);
+            $alerts->orderCreated($order);
+            InventoryMovement::with('product')
+                ->where('reference_type', 'order')->where('reference_id', $order->id)->where('type', 'order.created')
+                ->get()
+                ->each(fn (InventoryMovement $movement) => $movement->product
+                    && $alerts->stockChanged($movement->product, (int) $movement->stock_before, (int) $movement->stock_after));
+        } catch (\Throwable $e) {
+            report($e); // un aviso nunca debe romper un pedido
+        }
     }
 
     public function show(string $code)
