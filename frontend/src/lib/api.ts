@@ -520,10 +520,14 @@ export const api = {
 
     dashboard: () => request<AdminDashboard>('/admin/dashboard'),
 
-    reviews: (status: 'all' | 'published' | 'unpublished' = 'all') =>
-      request<{ data: AdminReview[]; by_barber: { barber_id: number; barber_name: string; avg_rating: number; total: number }[]; pending_requests: number }>(
-        `/admin/reviews?status=${status}`,
-      ),
+    reviews: (params: { status?: 'all' | 'published' | 'unpublished'; barber_id?: number; page?: number; per_page?: number } = {}) =>
+      request<{
+        data: AdminReview[]
+        meta: PageMeta
+        summary: { all: number; published: number; unpublished: number }
+        by_barber: { barber_id: number; barber_name: string; avg_rating: number; total: number }[]
+        pending_requests: number
+      }>(`/admin/reviews${listQuery(params)}`),
     updateReview: (id: number, isPublished: boolean) =>
       request<{ message: string; review: AdminReview }>(`/admin/reviews/${id}`, { method: 'PATCH', body: json({ is_published: isPublished }) }),
 
