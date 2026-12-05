@@ -26,6 +26,7 @@ const Panel = page(() => import('./pages/Panel'), 'Panel')
 const Admin = page(() => import('./pages/Admin'), 'Admin')
 const Contact = page(() => import('./pages/Contact'), 'Contact')
 const Legal = page(() => import('./pages/Legal'), 'Legal')
+const GoogleCallback = page(() => import('./pages/GoogleCallback'), 'GoogleCallback')
 
 function ScrollToTop() {
   const { pathname } = useLocation()
@@ -54,6 +55,8 @@ export default function App() {
     <>
       <ScrollToTop />
       <Routes>
+        {/* Vuelta del inicio de sesión con Google (ventana aparte, sin el encabezado del sitio). */}
+        <Route path="/auth/google" element={<Lazy><GoogleCallback /></Lazy>} />
         <Route element={<Layout />}>
           <Route index element={<Home />} />
           <Route path="/servicios" element={<Lazy><Services /></Lazy>} />
