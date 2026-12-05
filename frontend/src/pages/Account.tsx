@@ -25,8 +25,8 @@ import { Reveal } from '../components/Reveal'
 import type { AccountData, Appointment, Barber, Order, Service, SlotDay } from '../types'
 import { waLink } from '../data/site'
 
-type Tab = 'turnos' | 'puntos' | 'qr' | 'canjes' | 'pedidos'
-const TABS: Tab[] = ['turnos', 'puntos', 'qr', 'canjes', 'pedidos']
+type Tab = 'qr' | 'turnos' | 'puntos' | 'canjes' | 'pedidos' | 'preferencias'
+const TABS: Tab[] = ['qr', 'turnos', 'puntos', 'canjes', 'pedidos', 'preferencias']
 
 export function Account() {
   const { user, loading, logout } = useAuth()
@@ -86,7 +86,8 @@ function Dashboard({ onLogout }: { onLogout: () => Promise<void> }) {
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState<Tab>(() => {
     const requested = params.get('tab')
-    return requested && TABS.includes(requested as Tab) ? (requested as Tab) : 'turnos'
+    // El QR va primero: es lo que el cliente le muestra al barbero al terminar el corte.
+    return requested && TABS.includes(requested as Tab) ? (requested as Tab) : 'qr'
   })
   const [busy, setBusy] = useState<string | null>(null)
   const [rescheduling, setRescheduling] = useState<Appointment | null>(null)
@@ -230,12 +231,18 @@ function Dashboard({ onLogout }: { onLogout: () => Promise<void> }) {
   const progress = nextReward ? Math.min(100, Math.round((balance / nextReward.points_cost) * 100)) : 100
 
   const tabs: { key: Tab; label: string }[] = [
+    { key: 'qr', label: 'Mi QR' },
     { key: 'turnos', label: 'Turnos' },
     { key: 'puntos', label: 'Puntos' },
-    { key: 'qr', label: 'Mi QR' },
     { key: 'canjes', label: 'Canjes' },
     { key: 'pedidos', label: 'Pedidos' },
+    { key: 'preferencias', label: 'Preferencias' },
   ]
+
+  const showQr = () => {
+    setTab('qr')
+    document.getElementById('cuenta-pestanas')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  }
 
   return (
     <>
@@ -243,6 +250,33 @@ function Dashboard({ onLogout }: { onLogout: () => Promise<void> }) {
         eyebrow="Mi cuenta"
         title={`Hola, ${(user?.name ?? '').split(' ')[0]}.`}
         description="Acá están tus turnos, tus puntos, tus pedidos y los premios que podés canjear."
+        aside={
+          <div className="flex items-stretch border border-bone/15 bg-bone/[0.04]">
+            <div className="min-w-0 flex-1 p-4 sm:p-5">
+              <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-brass">Saldo de puntos</p>
+              <p className="mt-1 font-display text-3xl font-extrabold tracking-tight text-bone sm:text-4xl">
+                {balance}
+                <span className="ml-2 font-mono text-[10px] uppercase tracking-[0.16em] text-bone/40">pts</span>
+              </p>
+              <div className="mt-2 h-1 w-full max-w-[14rem] overflow-hidden bg-bone/10">
+                <div className="h-full bg-brass transition-all duration-700" style={{ width: `${progress}%` }} />
+              </div>
+              <p className="mt-2 truncate font-mono text-[9px] uppercase tracking-[0.12em] text-bone/45">
+                {nextReward
+                  ? `Te faltan ${nextReward.points_cost - balance} pts para ${nextReward.name}`
+                  : 'Ya podés canjear cualquier premio'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={showQr}
+              className="flex w-28 shrink-0 flex-col items-center justify-center gap-2 bg-brass px-3 text-center text-ink transition-colors hover:bg-bone sm:w-32"
+            >
+              <QrCodeIcon className="h-7 w-7" />
+              <span className="font-mono text-[9px] uppercase leading-tight tracking-[0.16em]">Mostrar QR</span>
+            </button>
+          </div>
+        }
       >
         <div className="flex flex-wrap items-center gap-3">
           <Link to="/reservar" className="btn-brass">
@@ -264,55 +298,8 @@ function Dashboard({ onLogout }: { onLogout: () => Promise<void> }) {
         </div>
       </PageHero>
 
-      <section className="bg-bone py-12 sm:py-16">
+      <section className="bg-bone py-8 sm:py-12">
         <div className="container-x">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="border border-ink/15 bg-paper p-5 sm:col-span-2">
-              <div className="flex flex-wrap items-end justify-between gap-4">
-                <div>
-                  <p className="eyebrow text-brass">Saldo de puntos</p>
-                  <p className="mt-2 font-display text-5xl font-extrabold tracking-tight">
-                    {balance}
-                    <span className="ml-2 font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
-                      pts
-                    </span>
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink/45">
-                    {nextReward
-                      ? `Te faltan ${nextReward.points_cost - balance} pts para ${nextReward.name}`
-                      : 'Ya podés canjear cualquier premio'}
-                  </p>
-                  <div className="mt-2 h-1.5 w-48 overflow-hidden bg-ink/10">
-                    <div className="h-full bg-brass transition-all duration-700" style={{ width: `${progress}%` }} />
-                  </div>
-                </div>
-              </div>
-              <p className="mt-4 text-[11px] leading-relaxed text-ink/45">
-                {site.pointsPerQuetzal} {site.pointsPerQuetzal === 1 ? 'punto' : 'puntos'} por quetzal en
-                servicios. El barbero escanea tu QR al terminar y se acredita solo.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setTab('qr')}
-              className="group flex flex-col justify-between border border-ink bg-ink p-5 text-left text-bone transition-colors hover:bg-coal"
-            >
-              <div className="flex items-center justify-between">
-                <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-brass">Check-in</p>
-                <QrCodeIcon className="h-5 w-5 text-brass" />
-              </div>
-              <div>
-                <p className="font-display text-xl font-semibold leading-tight">Mostrá tu QR</p>
-                <p className="mt-1 text-[11px] text-bone/50">
-                  {(data?.upcoming.length ?? 0) > 0 ? 'Turno listo para validar' : 'Tu QR de cliente, siempre listo'}
-                </p>
-              </div>
-            </button>
-          </div>
-
           {offlineSince && (
             <p className="mt-4 border border-ink/15 bg-paper p-3 text-sm text-ink/70">
               Estás sin conexión. Te mostramos tus datos guardados del {formatDateTime(offlineSince)}; tu QR sigue
@@ -337,55 +324,7 @@ function Dashboard({ onLogout }: { onLogout: () => Promise<void> }) {
             </div>
           )}
 
-          <InstallAppCard />
-
-          <label className="mt-4 flex cursor-pointer items-start gap-3 border border-ink/10 bg-paper/60 p-4 text-sm text-ink/70">
-            <input
-              type="checkbox"
-              className="mt-0.5 h-4 w-4 accent-ink"
-              checked={user?.comeback_reminders !== false}
-              disabled={busy === 'prefs' || !!offlineSince}
-              onChange={(event) => void toggleComeback(event.target.checked)}
-            />
-            <span>
-              <strong className="text-ink">Avisame cuando me toque el próximo corte.</strong> Te escribimos una vez,
-              unas semanas después de tu última visita, con un enlace para reservar con el mismo barbero.
-            </span>
-          </label>
-
-          <label className="mt-2 flex cursor-pointer items-start gap-3 border border-ink/10 bg-paper/60 p-4 text-sm text-ink/70">
-            <input
-              type="checkbox"
-              className="mt-0.5 h-4 w-4 accent-ink"
-              checked={user?.marketing_opt_out !== true}
-              disabled={busy === 'prefs' || !!offlineSince}
-              onChange={(event) => void savePreference({ marketing_opt_out: !event.target.checked })}
-            />
-            <span>
-              <strong className="text-ink">Mandame promociones y novedades.</strong> Pocas veces y siempre las podés apagar acá.
-              Los avisos de tus turnos te llegan igual.
-            </span>
-          </label>
-
-          <div className="mt-2 flex flex-wrap items-center gap-3 border border-ink/10 bg-paper/60 p-4 text-sm text-ink/70">
-            <span>
-              <strong className="text-ink">Tu cumpleaños</strong> (opcional): ese día te saludamos{site.name ? ` desde ${site.name}` : ''}.
-            </span>
-            <div className="w-[190px]">
-              <DateInput
-                ariaLabel="Fecha de cumpleaños"
-                value={birthday}
-                max={new Date().toISOString().slice(0, 10)}
-                disabled={busy === 'prefs' || !!offlineSince}
-                onChange={(value) => {
-                  setBirthday(value)
-                  if ((value || null) !== (user?.birthday ?? null)) void savePreference({ birthday: value || null })
-                }}
-              />
-            </div>
-          </div>
-
-          <div className="mt-8 flex gap-1 overflow-x-auto border-b border-ink/15 no-scrollbar">
+          <div id="cuenta-pestanas" className="mt-2 flex scroll-mt-24 gap-1 overflow-x-auto border-b border-ink/15 no-scrollbar">
             {tabs.map((item) => (
               <button
                 key={item.key}
@@ -564,6 +503,10 @@ function Dashboard({ onLogout }: { onLogout: () => Promise<void> }) {
                   <h2 className="font-display text-xl font-extrabold tracking-tight">Movimientos</h2>
                   <p className="font-mono text-[11px] text-brass">{balance} pts</p>
                 </div>
+                <p className="mt-3 text-[11px] leading-relaxed text-ink/45">
+                  {site.pointsPerQuetzal} {site.pointsPerQuetzal === 1 ? 'punto' : 'puntos'} por quetzal en
+                  servicios. El barbero escanea tu QR al terminar y se acredita solo.
+                </p>
 
                 {(data?.transactions ?? []).length === 0 ? (
                   <p className="mt-6 text-sm text-ink/55">
@@ -648,6 +591,8 @@ function Dashboard({ onLogout }: { onLogout: () => Promise<void> }) {
                     ))}
                   </div>
                 )}
+
+                <InstallAppCard />
               </div>
             )}
 
@@ -833,6 +778,60 @@ function Dashboard({ onLogout }: { onLogout: () => Promise<void> }) {
                     ))}
                   </div>
                 )}
+              </div>
+            )}
+
+            {!loading && tab === 'preferencias' && (
+              <div className="max-w-3xl">
+                <h2 className="font-display text-xl font-extrabold tracking-tight">Preferencias</h2>
+                <p className="mt-2 text-sm text-ink/55">Elegí qué avisos te mandamos. Se guarda al instante.</p>
+                <div className="mt-5">
+                  <label className="flex cursor-pointer items-start gap-3 border border-ink/10 bg-paper/60 p-4 text-sm text-ink/70">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 accent-ink"
+                      checked={user?.comeback_reminders !== false}
+                      disabled={busy === 'prefs' || !!offlineSince}
+                      onChange={(event) => void toggleComeback(event.target.checked)}
+                    />
+                    <span>
+                      <strong className="text-ink">Avisame cuando me toque el próximo corte.</strong> Te escribimos una vez,
+                      unas semanas después de tu última visita, con un enlace para reservar con el mismo barbero.
+                    </span>
+                  </label>
+
+                  <label className="mt-2 flex cursor-pointer items-start gap-3 border border-ink/10 bg-paper/60 p-4 text-sm text-ink/70">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 accent-ink"
+                      checked={user?.marketing_opt_out !== true}
+                      disabled={busy === 'prefs' || !!offlineSince}
+                      onChange={(event) => void savePreference({ marketing_opt_out: !event.target.checked })}
+                    />
+                    <span>
+                      <strong className="text-ink">Mandame promociones y novedades.</strong> Pocas veces y siempre las podés apagar acá.
+                      Los avisos de tus turnos te llegan igual.
+                    </span>
+                  </label>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-3 border border-ink/10 bg-paper/60 p-4 text-sm text-ink/70">
+                    <span>
+                      <strong className="text-ink">Tu cumpleaños</strong> (opcional): ese día te saludamos{site.name ? ` desde ${site.name}` : ''}.
+                    </span>
+                    <div className="w-[190px]">
+                      <DateInput
+                        ariaLabel="Fecha de cumpleaños"
+                        value={birthday}
+                        max={new Date().toISOString().slice(0, 10)}
+                        disabled={busy === 'prefs' || !!offlineSince}
+                        onChange={(value) => {
+                          setBirthday(value)
+                          if ((value || null) !== (user?.birthday ?? null)) void savePreference({ birthday: value || null })
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
           </div>
