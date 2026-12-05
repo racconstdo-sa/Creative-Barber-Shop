@@ -124,3 +124,12 @@ export const cashMethodLabels: Record<string, string> = {
 export function formatClock(iso: string): string {
   return new Date(iso).toLocaleTimeString('es-GT', { timeZone: GT, hour: '2-digit', minute: '2-digit', hour12: false })
 }
+
+/** Nombre visible de una categoría de producto (se cargan libres desde el admin: "merch" → "Merch"). */
+export function categoryLabel(category: string): string {
+  const text = category.trim()
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : ''
+}
+
+/** Desde cuántas unidades se avisa "Quedan N" en la tienda. */
+export const LOW_STOCK = 5

@@ -9,23 +9,32 @@ import { useCart } from '../context/CartContext'
 import { fillTokens } from '../data/site'
 import { ProductCard } from '../components/ProductCard'
 import { Reveal } from '../components/Reveal'
+import { categoryLabel } from '../lib/format'
 
-const filters = [
-  { key: 'todo', label: 'Todo' },
-  { key: 'merch', label: 'Merch' },
-  { key: 'cuidado', label: 'Cuidado' },
+const ALL = '__todo__'
+
+/** Pasos que se muestran si el admin no cargó los suyos (Contenido → Tienda). */
+const defaultSteps = [
+  { title: 'Pedí en línea', text: 'Agregá los productos al carrito y confirmá el pedido.' },
+  { title: 'Te avisamos', text: 'Te escribimos por WhatsApp cuando esté listo para retirar.' },
+  { title: 'Retirá y pagá', text: 'Pasá por el studio y pagás al retirar. No hacemos envíos.' },
 ]
 
 export function Shop() {
   const { site, loading: settingsLoading } = useSettings()
   const { data, loading, error } = useAsync(() => api.products())
   const { count, openCart } = useCart()
-  const [filter, setFilter] = useState('todo')
+  const [filter, setFilter] = useState(ALL)
 
   const products = data?.data ?? []
+  // Las categorías se cargan libres desde el admin: los filtros salen de los productos publicados.
+  const categories = [...new Set(products.map((product) => product.category.trim()).filter(Boolean))]
+  const filters = [{ key: ALL, label: 'Todo' }, ...categories.map((key) => ({ key, label: categoryLabel(key) }))]
+  const activeFilter = filter === ALL || categories.includes(filter) ? filter : ALL
+  const steps = site.pages.shop_steps.length > 0 ? site.pages.shop_steps : defaultSteps
   // Tienda deshabilitada desde el admin, o sin ningún producto publicado.
   const closed = data?.shop_enabled === false || (!loading && !error && products.length === 0) || (!settingsLoading && !site.shopOpen)
-  const visible = filter === 'todo' ? products : products.filter((product) => product.category === filter)
+  const visible = activeFilter === ALL ? products : products.filter((product) => product.category.trim() === activeFilter)
 
   return (
     <>
@@ -51,26 +60,45 @@ export function Shop() {
             </div>
           ) : (
           <>
+          <div className="mb-10 grid gap-6 border border-ink/15 bg-paper p-6 sm:grid-cols-3 sm:p-8">
+            {steps.map(({ title, text }, index) => (
+              <div key={index} className="flex gap-4">
+                <span className="font-mono text-xs text-ink/50">0{index + 1}</span>
+                <div>
+                  <p className="font-display text-lg font-bold tracking-tight">{fillTokens(title, site)}</p>
+                  <p className="mt-1 text-sm leading-relaxed text-ink/65">{fillTokens(text, site)}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-ink/15 pb-4">
-            <div className="flex flex-wrap gap-2">
-              {filters.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setFilter(item.key)}
-                  className={`px-4 py-2 font-mono text-[10px] uppercase tracking-[0.16em] transition-colors ${
-                    filter === item.key
-                      ? 'bg-ink text-bone'
-                      : 'border border-ink/20 text-ink/60 hover:border-ink hover:text-ink'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">
-              Retiro en studio · Sin envío
-            </p>
+            {filters.length > 2 ? (
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por categoría">
+                {filters.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setFilter(item.key)}
+                    aria-pressed={activeFilter === item.key}
+                    className={`px-4 py-2.5 font-mono text-[11px] uppercase tracking-[0.16em] transition-colors ${
+                      activeFilter === item.key
+                        ? 'bg-ink text-bone'
+                        : 'border border-ink/25 text-ink/70 hover:border-ink hover:text-ink'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <span />
+            )}
+            {!loading && !error && (
+              <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-ink/60">
+                {visible.length} {visible.length === 1 ? 'producto' : 'productos'}
+              </p>
+            )}
           </div>
 
           {loading && (
@@ -99,28 +127,12 @@ export function Shop() {
           </div>
 
           {!loading && !error && visible.length === 0 && (
-            <p className="mt-12 text-sm text-ink/50">No hay productos en esta categoría todavía.</p>
+            <p className="mt-12 text-base text-ink/60">No hay productos en esta categoría todavía.</p>
           )}
           </>
           )}
 
-          {!closed && (
-          <Reveal>
-            <div className="mt-16 grid gap-4 border border-ink/15 bg-paper p-6 sm:grid-cols-3 sm:p-8">
-              {site.pages.shop_steps.map(({ title, text }, index) => (
-                <div key={index} className="flex gap-4">
-                  <span className="font-mono text-[10px] text-brass">0{index + 1}</span>
-                  <div>
-                    <p className="font-display text-base font-semibold">{fillTokens(title, site)}</p>
-                    <p className="mt-1 text-sm leading-relaxed text-ink/55">{fillTokens(text, site)}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Reveal>
-          )}
-
-          <div className="mt-6 max-w-xl">
+          <div className="mt-16 max-w-xl">
             <GiftCardBalance />
           </div>
         </div>
