@@ -1,5 +1,6 @@
 import type {
   AdminSearchGroup,
+  PageMeta,
   BarberClientLookup,
   RedemptionFilters,
   RedemptionsPage,
@@ -505,10 +506,8 @@ export const api = {
     archiveReward: (id: number) =>
       request<{ message: string }>(`/admin/rewards/${id}`, { method: 'DELETE' }),
 
-    orders: (status?: string) =>
-      request<{ data: AdminOrder[]; summary: Record<string, number> }>(
-        `/admin/orders${status ? `?status=${status}` : ''}`,
-      ),
+    orders: (params: { status?: string; q?: string; page?: number; per_page?: number } = {}) =>
+      request<{ data: AdminOrder[]; meta: PageMeta; summary: Record<string, number> }>(`/admin/orders${listQuery(params)}`),
     updateOrderStatus: (id: number, status: string, paymentMethod?: CashMethod, paymentReference?: string) =>
       request<{ message: string; order: AdminOrder }>(`/admin/orders/${id}/status`, {
         method: 'PATCH',

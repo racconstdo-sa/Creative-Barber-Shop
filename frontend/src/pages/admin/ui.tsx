@@ -1,7 +1,8 @@
 // Componentes y utilidades compartidos por las pestañas del admin.
-import { useEffect, useRef, useState } from 'react'
+import { forwardRef, useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowDownIcon, ArrowPathIcon, ArrowUpIcon, CheckIcon, ChevronDownIcon, PhotoIcon } from '@heroicons/react/24/outline'
+import { createPortal } from 'react-dom'
+import { ArrowDownIcon, ArrowPathIcon, ArrowUpIcon, CheckIcon, ChevronDownIcon, PhotoIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import { useToast } from '../../context/ToastContext'
 import { api, ApiError } from '../../lib/api'
 import { formatLongDate } from '../../lib/format'
@@ -459,6 +460,185 @@ export function Collapsible({ title, hint, defaultOpen = false, children }: { ti
       </button>
       {open && <div className="space-y-4 border-t border-bone/10 p-4">{children}</div>}
     </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Listas con scroll propio, "cargar más" y ventana de detalle         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Contenedor con scroll propio: la lista se desplaza adentro y la página queda quieta. Mide como
+ * mucho ~65 % de la pantalla, así los filtros y el encabezado de la pestaña siguen a la vista.
+ */
+export const ScrollBox = forwardRef<HTMLDivElement, { children: ReactNode; className?: string; label?: string }>(function ScrollBox(
+  { children, className = '', label },
+  ref,
+) {
+  return (
+    <div
+      ref={ref}
+      role="region"
+      aria-label={label}
+      tabIndex={0}
+      className={`max-h-[65vh] overflow-y-auto overscroll-contain border border-bone/10 focus:outline-none focus-visible:border-brass/50 ${className}`}
+    >
+      {children}
+    </div>
+  )
+})
+
+/**
+ * Pie de una lista paginada: carga la tanda siguiente sola cuando se llega al final del
+ * contenedor (`root`), y deja el botón por si el navegador no avisa o se prefiere a mano.
+ */
+export function LoadMore({ hasMore, loading, onLoad, root, total, shown }: { hasMore: boolean; loading: boolean; onLoad: () => void; root?: HTMLElement | null; total: number; shown: number }) {
+  const sentinel = useRef<HTMLDivElement>(null)
+  const onLoadRef = useRef(onLoad)
+  onLoadRef.current = onLoad
+
+  useEffect(() => {
+    if (!hasMore || loading || !sentinel.current || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) onLoadRef.current()
+    }, { root: root ?? null, rootMargin: '0px 0px 200px 0px' })
+    observer.observe(sentinel.current)
+    return () => observer.disconnect()
+  }, [hasMore, loading, root])
+
+  return (
+    <div ref={sentinel} className="flex flex-wrap items-center justify-between gap-3 border-t border-bone/10 px-4 py-3">
+      <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-bone/35">
+        {shown} de {total}
+      </span>
+      {hasMore ? (
+        <button type="button" onClick={onLoad} disabled={loading} className="inline-flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.14em] text-bone/60 hover:text-brass disabled:opacity-50">
+          <ArrowPathIcon className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+          {loading ? 'Cargando…' : 'Cargar más'}
+        </button>
+      ) : (
+        shown > 0 && <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-bone/25">No hay más</span>
+      )}
+    </div>
+  )
+}
+
+type Page = { data: unknown[]; meta: { current_page: number; last_page: number; total: number } }
+
+/**
+ * Lista paginada que se va completando ("cargar más"). `fetchPage` se vuelve a pedir desde la
+ * primera página cada vez que cambia (por eso conviene envolverla en useCallback con sus filtros).
+ * Si el filtro cambia mientras llega una página vieja, esa respuesta se descarta.
+ */
+export function usePagedList<R extends Page>(fetchPage: (page: number) => Promise<R>, onError: (cause: unknown) => void) {
+  type T = R['data'][number]
+  const [items, setItems] = useState<T[]>([])
+  const [meta, setMeta] = useState({ page: 0, last: 1, total: 0 })
+  const [last, setLast] = useState<R | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const generation = useRef(0)
+  const onErrorRef = useRef(onError)
+  onErrorRef.current = onError
+
+  const reload = useCallback(async () => {
+    const gen = ++generation.current
+    setLoading(true)
+    try {
+      const result = await fetchPage(1)
+      if (gen !== generation.current) return
+      setItems(result.data as T[])
+      setMeta({ page: result.meta.current_page, last: result.meta.last_page, total: result.meta.total })
+      setLast(result)
+    } catch (cause) {
+      if (gen === generation.current) onErrorRef.current(cause)
+    } finally {
+      if (gen === generation.current) setLoading(false)
+    }
+  }, [fetchPage])
+
+  useEffect(() => {
+    void reload()
+  }, [reload])
+
+  const loadMore = useCallback(async () => {
+    if (loadingMore || loading || meta.page >= meta.last) return
+    const gen = generation.current
+    setLoadingMore(true)
+    try {
+      const result = await fetchPage(meta.page + 1)
+      if (gen !== generation.current) return
+      // Si entre tanda y tanda entró un registro nuevo, el primero de la página siguiente
+      // puede repetirse: se descartan los que ya están.
+      setItems((current) => {
+        const seen = new Set(current.map((x) => JSON.stringify((x as { id?: unknown }).id ?? x)))
+        return [...current, ...(result.data as T[]).filter((x) => !seen.has(JSON.stringify((x as { id?: unknown }).id ?? x)))]
+      })
+      setMeta({ page: result.meta.current_page, last: result.meta.last_page, total: result.meta.total })
+      setLast(result)
+    } catch (cause) {
+      if (gen === generation.current) onErrorRef.current(cause)
+    } finally {
+      if (gen === generation.current) setLoadingMore(false)
+    }
+  }, [fetchPage, loading, loadingMore, meta.last, meta.page])
+
+  return { items, setItems, total: meta.total, hasMore: meta.page < meta.last, loading, loadingMore, loadMore, reload, last, setTotal: (fn: (n: number) => number) => setMeta((m) => ({ ...m, total: fn(m.total) })) }
+}
+
+/**
+ * Ventana de detalle o edición. En celular ocupa toda la pantalla; en desktop va centrada. El
+ * contenido tiene su propio scroll y la página de atrás no se mueve. Se cierra con Esc, con la X
+ * o tocando afuera.
+ */
+export function Modal({ title, subtitle, onClose, children, footer }: { title: string; subtitle?: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+  const panel = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+  const titleId = useId()
+
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    panel.current?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = overflow
+      window.removeEventListener('keydown', onKey)
+      previous?.focus?.()
+    }
+  }, [])
+
+  // Va directo al <body>: si algún contenedor de la página tiene transform (animaciones de
+  // entrada), un `fixed` adentro dejaría de cubrir toda la pantalla.
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-stretch justify-center bg-black/70 sm:items-center sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="flex w-full flex-col bg-ink text-bone shadow-2xl focus:outline-none sm:max-h-[85vh] sm:max-w-xl sm:border sm:border-bone/20"
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-bone/15 p-5">
+          <div className="min-w-0">
+            {subtitle && <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-bone/40">{subtitle}</p>}
+            <h3 id={titleId} className="mt-1 font-display text-xl font-extrabold tracking-tight">{title}</h3>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Cerrar" className="-m-2 p-2 text-bone/50 hover:text-bone">
+            <XMarkIcon className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">{children}</div>
+        {footer && <div className="border-t border-bone/15 p-4">{footer}</div>}
+      </div>
+    </div>,
+    document.body,
   )
 }
 

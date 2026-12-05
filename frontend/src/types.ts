@@ -547,6 +547,9 @@ export type AdminAppointment = {
   user?: { id: number; name: string; email: string; phone: string | null } | null
 }
 
+/** Datos de paginación que devuelven los listados del admin. */
+export type PageMeta = { current_page: number; last_page: number; per_page: number; total: number }
+
 export type AdminAppointmentList = {
   data: AdminAppointment[]
   meta: { current_page: number; last_page: number; per_page: number; total: number }

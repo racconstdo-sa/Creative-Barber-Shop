@@ -74,30 +74,32 @@ describe('buscador global del admin', () => {
     expect(await screen.findByText(/sin coincidencias/i)).toBeInTheDocument()
   })
 
-  it('en el admin, elegir un pedido abre la pestaña Pedidos y lo resalta', async () => {
+  it('en el admin, elegir un pedido abre la pestaña Pedidos con su detalle', async () => {
     const recepcion = { id: 2, name: 'Recepción', email: 'r@test', role: 'receptionist', permissions: ['clients.view', 'orders.manage'] } as unknown as User
     tokenStore.set('token')
     vi.spyOn(api, 'me').mockResolvedValue({ user: recepcion, balance: 0 } as never)
     vi.spyOn(api.admin, 'clients').mockResolvedValue({ data: [], meta: { current_page: 1, last_page: 1, per_page: 20, total: 0 } } as never)
     // Solo importa que pida la ficha correcta: la respuesta queda pendiente.
     const client = vi.spyOn(api.admin, 'client').mockReturnValue(new Promise(() => {}) as never)
-    vi.spyOn(api.admin, 'orders').mockResolvedValue({
+    const orders = vi.spyOn(api.admin, 'orders').mockResolvedValue({
       data: [
-        { id: 8, code: 'CN-P-001', customer_name: 'Otro', customer_phone: '', total_cents: 100, status: 'pending', items: [] },
         { id: 9, code: 'CN-P-123', customer_name: 'Marta López', customer_phone: '', total_cents: 12000, status: 'pending', items: [] },
       ],
-      summary: {},
+      meta: { current_page: 1, last_page: 1, per_page: 20, total: 1 },
+      summary: { pending: 1 },
     } as never)
     vi.spyOn(api.admin, 'search').mockResolvedValue({ query: 'mar', groups })
-    Element.prototype.scrollIntoView = vi.fn()
 
     renderApp(<Admin />, '/admin')
     await userEvent.type(await screen.findByRole('combobox'), 'mar')
     await userEvent.click(await screen.findByRole('option', { name: /CN-P-123/ }))
 
-    await waitFor(() => expect(document.getElementById('order-CN-P-123')?.className).toContain('border-brass'))
-    expect(document.getElementById('order-CN-P-001')?.className).not.toContain('border-brass')
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
+    // Lo busca por código en "Todos" (puede estar en cualquier estado) y abre su detalle.
+    await waitFor(() => expect(orders).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'CN-P-123', status: undefined })))
+    const dialog = await screen.findByRole('dialog', { name: 'Marta López' })
+    expect(within(dialog).getByText(/CN-P-123/)).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
     // Y elegir el cliente abre su ficha.
     await userEvent.type(screen.getByRole('combobox'), '{Control>}a{/Control}mar')
