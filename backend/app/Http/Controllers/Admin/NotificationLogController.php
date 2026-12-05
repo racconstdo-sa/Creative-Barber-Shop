@@ -19,22 +19,29 @@ class NotificationLogController extends Controller
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
-        $query = NotificationLog::query()->with('user:id,name')->latest('id');
+        $base = NotificationLog::query();
         if (!empty($data['q'])) {
-            $q = $data['q'];
-            $query->where(function ($inner) use ($q) {
-                $inner->where('recipient', 'like', "%{$q}%")
-                    ->orWhere('subject', 'like', "%{$q}%")
-                    ->orWhere('body', 'like', "%{$q}%")
-                    ->orWhere('type', 'like', "%{$q}%");
+            $q = '%' . addcslashes($data['q'], '%_\\') . '%';
+            $base->where(function ($inner) use ($q) {
+                $inner->where('recipient', 'like', $q)
+                    ->orWhere('subject', 'like', $q)
+                    ->orWhere('body', 'like', $q)
+                    ->orWhere('type', 'like', $q);
             });
         }
-        if (!empty($data['type'])) $query->where('type', $data['type']);
+        if (!empty($data['type'])) $base->where('type', $data['type']);
+
+        // Cantidades por estado (con la misma búsqueda), para los filtros.
+        $byStatus = (clone $base)->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
+        $summary = ['all' => (int) $byStatus->sum()] + $byStatus->map(fn ($n) => (int) $n)->all();
+
+        $query = (clone $base)->with('user:id,name')->latest('id');
         if (!empty($data['status'])) $query->where('status', $data['status']);
 
         $paginator = $query->paginate($data['per_page'] ?? 25);
 
         return response()->json([
+            'summary' => $summary,
             'data' => $paginator->getCollection()->map(fn (NotificationLog $log) => $log->toAdminArray())->values(),
             'meta' => [
                 'current_page' => $paginator->currentPage(),

@@ -660,12 +660,8 @@ export const api = {
     permissions: () => request<AdminPermissionsPayload>('/admin/permissions'),
     updateRolePermissions: (payload: { role: string; permissions: string[] }) => request<{ message: string }>('/admin/permissions/roles', { method: 'PUT', body: json(payload) }),
     updateUserOverrides: (id: number, overrides: { permission: string; allowed: boolean }[]) => request<{ message: string; user: AdminUser }>(`/admin/users/${id}/overrides`, { method: 'PUT', body: json({ overrides }) }),
-    notificationLogs: (params?: { q?: string; type?: string; status?: string; page?: number; per_page?: number }) => {
-      const search = new URLSearchParams()
-      if (params) for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && String(v) !== '') search.set(k, String(v))
-      const qs = search.toString()
-      return request<{ data: AdminNotificationLog[]; meta: { current_page: number; last_page: number; per_page: number; total: number } }>(`/admin/notification-logs${qs ? `?${qs}` : ''}`)
-    },
+    notificationLogs: (params: { q?: string; type?: string; status?: string; page?: number; per_page?: number } = {}) =>
+      request<{ data: AdminNotificationLog[]; meta: PageMeta; summary: Record<string, number> }>(`/admin/notification-logs${listQuery(params)}`),
     sendNotification: (id: number) => request<{ message: string; data: AdminNotificationLog }>(`/admin/notification-logs/${id}/send`, { method: 'POST' }),
     whatsappStatus: () => request<{ data: WhatsAppStatus }>('/admin/whatsapp'),
     whatsappLogout: () => request<{ message: string; data: WhatsAppStatus }>('/admin/whatsapp/logout', { method: 'POST' }),
