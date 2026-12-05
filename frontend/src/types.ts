@@ -734,6 +734,44 @@ export type MessageTemplateSettings = {
   templates: MessageTemplate[]
 }
 
+/** Admin › Notificaciones › Reglas. */
+export type NotificationRule = {
+  key: string
+  label: string
+  group: string
+  /** client = aviso al cliente, staff = al equipo, barber = al barbero del turno. */
+  audience: 'client' | 'staff' | 'barber'
+  when: string
+  enabled: boolean
+  /** Solo avisos al equipo: permiso que tiene que tener quien lo recibe. */
+  permission: string | null
+  permission_label: string | null
+  has_template: boolean
+  email_only: boolean
+  /** Avisos al equipo: a quién (vacío = todos los que tienen el permiso). */
+  user_ids?: number[]
+  /** Citas: avisar solo lo que hace el cliente, no lo que carga el equipo. */
+  only_customers?: boolean
+  /** Puntos: cuántos puntos antes de un premio se considera "cerca". */
+  near_threshold?: number
+  /** Reseñas: hasta cuántas estrellas es una reseña baja. */
+  max_rating?: number
+}
+
+export type NotificationRuleStaff = {
+  id: number
+  name: string
+  role: string
+  channel: 'whatsapp' | 'email' | null
+  contact: string | null
+  permissions: string[]
+}
+
+export type NotificationRuleSettings = {
+  rules: NotificationRule[]
+  staff: NotificationRuleStaff[]
+}
+
 export type AdminInventoryMovement = {
   id: number
   product_id: number

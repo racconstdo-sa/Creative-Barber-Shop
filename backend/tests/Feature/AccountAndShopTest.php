@@ -251,10 +251,11 @@ class AccountAndShopTest extends TestCase
             'customer_phone' => '5555 1234',
         ])->assertCreated();
 
-        // Uno para el cliente y otro para el barbero (su cuenta está vinculada).
-        Queue::assertPushed(SendNotification::class, 2);
+        // Uno para el cliente, otro para el barbero (su cuenta está vinculada) y otro para el admin.
+        Queue::assertPushed(SendNotification::class, 3);
         $this->assertDatabaseHas('notification_logs', ['type' => 'appointment.created', 'status' => 'logged']);
         $this->assertDatabaseHas('notification_logs', ['type' => 'barber.appointment_created', 'status' => 'logged']);
+        $this->assertDatabaseHas('notification_logs', ['type' => 'staff.appointment_created', 'status' => 'logged']);
     }
 
     public function test_user_can_be_saved_after_permissions_are_resolved(): void

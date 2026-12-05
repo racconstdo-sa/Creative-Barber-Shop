@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\NotificationLogService;
+use App\Services\StaffAlertService;
 use App\Services\WhatsAppService;
 use Illuminate\Http\Request;
 
@@ -31,6 +32,10 @@ class WhatsAppEventsController extends Controller
             $notifications->handleServiceResult($event);
 
             return response()->json(['ok' => true]);
+        }
+
+        if ($event['status'] === 'disconnected') {
+            app(StaffAlertService::class)->whatsappDisconnected();
         }
 
         return response()->json(['ok' => true, 'retried' => $notifications->handleServiceStatus($event['status'])]);

@@ -115,7 +115,7 @@ class Appointment extends Model
 
         // Si un turno reservado se cancela o se mueve, el lugar original queda libre:
         // se avisa a la lista de espera de ese día (después de confirmar la transacción).
-        // Aviso al barbero de un turno nuevo (después de confirmar la transacción).
+        // Aviso al barbero y al equipo de un turno nuevo (después de confirmar la transacción).
         static::created(function (self $appointment) {
             if (! in_array($appointment->status, [self::STATUS_PENDING, self::STATUS_CONFIRMED], true)) {
                 return;
@@ -127,6 +127,11 @@ class Appointment extends Model
             \Illuminate\Support\Facades\DB::afterCommit(function () use ($appointment) {
                 try {
                     app(\App\Services\BarberAlertService::class)->created($appointment->loadMissing('service'));
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+                try {
+                    app(\App\Services\StaffAlertService::class)->appointmentCreated($appointment);
                 } catch (\Throwable $e) {
                     report($e);
                 }
@@ -161,6 +166,8 @@ class Appointment extends Model
                     $alerts = app(\App\Services\BarberAlertService::class);
                     $appointment->loadMissing('service');
                     $cancelled ? $alerts->cancelled($appointment) : $alerts->moved($appointment, $barberId, $date, $time);
+                    $staff = app(\App\Services\StaffAlertService::class);
+                    $cancelled ? $staff->appointmentCancelled($appointment) : $staff->appointmentMoved($appointment, $date, $time);
                 } catch (\Throwable $e) {
                     report($e);
                 }
