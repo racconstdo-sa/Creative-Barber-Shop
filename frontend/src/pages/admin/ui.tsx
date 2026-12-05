@@ -472,17 +472,18 @@ export function Collapsible({ title, hint, defaultOpen = false, children }: { ti
  * Contenedor con scroll propio: la lista se desplaza adentro y la página queda quieta. Mide como
  * mucho ~65 % de la pantalla, así los filtros y el encabezado de la pestaña siguen a la vista.
  */
-export const ScrollBox = forwardRef<HTMLDivElement, { children: ReactNode; className?: string; label?: string }>(function ScrollBox(
-  { children, className = '', label },
+export const ScrollBox = forwardRef<HTMLDivElement, { children: ReactNode; className?: string; label?: string; size?: 'md' | 'sm' }>(function ScrollBox(
+  { children, className = '', label, size = 'md' },
   ref,
 ) {
+  // "sm": listas secundarias dentro de una tarjeta (Resumen, Caja), que no deberían pasar de ~6 filas.
   return (
     <div
       ref={ref}
       role="region"
       aria-label={label}
       tabIndex={0}
-      className={`max-h-[65vh] overflow-y-auto overscroll-contain border border-bone/10 focus:outline-none focus-visible:border-brass/50 ${className}`}
+      className={`${size === 'sm' ? 'max-h-72' : 'max-h-[65vh]'} overflow-y-auto overscroll-contain border border-bone/10 focus:outline-none focus-visible:border-brass/50 ${className}`}
     >
       {children}
     </div>
