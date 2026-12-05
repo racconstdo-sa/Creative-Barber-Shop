@@ -19,6 +19,7 @@ import { useAuth } from '../context/AuthContext'
 import { useSettings } from '../context/SettingsContext'
 import { useToast } from '../context/ToastContext'
 import { AuthForm } from '../components/AuthForm'
+import { AuthShell } from '../components/AuthShell'
 import { InstallAppCard } from '../components/InstallAppCard'
 import { PageHero } from '../components/PageHero'
 import { Reveal } from '../components/Reveal'
@@ -41,29 +42,37 @@ export function Account() {
   }
 
   if (!user) {
+    const service = params.get('service')
     return (
-      <>
-        <PageHero
-          eyebrow="Mi cuenta"
-          title="Tus puntos,"
-          script="tu silla"
-          description="Entrá para ver tus turnos, tu QR de check-in y canjear premios. Si es tu primera vez, creá la cuenta en diez segundos."
-        />
-        <section className="bg-bone py-14 sm:py-20">
-          <div className="container-x max-w-md">
-            <AuthForm onSuccess={() => window.scrollTo({ top: 0 })} />
-            <p className="mt-5 text-center text-[11px] text-ink/40">
-              ¿Venís de reservar?{' '}
-              <Link
-                to={`/reservar${params.get('service') ? `?service=${params.get('service')}` : ''}`}
-                className="underline underline-offset-4"
-              >
-                Volver al flujo de reserva
-              </Link>
-            </p>
-          </div>
-        </section>
-      </>
+      <AuthShell
+        eyebrow="Mi cuenta"
+        title="Tus puntos,"
+        script="tu silla"
+        description="Entrá para ver tus turnos y canjear premios. Si es tu primera vez, creás la cuenta en diez segundos."
+        points={[
+          'Tus turnos, para reprogramar o cancelar sin llamar.',
+          'El QR de check-in: lo mostrás al llegar.',
+          'Cada corte suma puntos para canjear premios.',
+        ]}
+        footer={
+          <p className="text-[12px] text-ink/50">
+            ¿Sos del equipo?{' '}
+            <Link to="/panel" className="text-ink underline underline-offset-4">
+              Panel
+            </Link>
+          </p>
+        }
+      >
+        <AuthForm compact onSuccess={() => window.scrollTo({ top: 0 })} />
+        {service && (
+          <p className="mt-6 text-center text-[12px] text-ink/50">
+            ¿Venís de reservar?{' '}
+            <Link to={`/reservar?service=${service}`} className="text-ink underline underline-offset-4">
+              Volver a tu reserva
+            </Link>
+          </p>
+        )}
+      </AuthShell>
     )
   }
 

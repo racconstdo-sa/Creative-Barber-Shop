@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { PhoneInput } from './PhoneInput'
-import type { FormEvent } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowRightIcon } from '@heroicons/react/24/outline'
+import type { FormEvent, ReactNode } from 'react'
+import { ArrowRightIcon, EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { api, ApiError } from '../lib/api'
@@ -29,7 +28,7 @@ export function AuthForm({ allowRegister = true, onSuccess, compact = false }: P
   const [notice, setNotice] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const googleRef = useRef<HTMLDivElement>(null)
-  const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '' 
+  const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? ''
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -92,7 +91,8 @@ export function AuthForm({ allowRegister = true, onSuccess, compact = false }: P
         },
       })
       google.accounts.id.renderButton(googleRef.current, {
-        theme: 'outline',
+        // Negro como los botones del sitio.
+        theme: 'filled_black',
         size: 'large',
         shape: 'rectangular',
         width: Math.min(googleRef.current.offsetWidth || 360, 400),
@@ -119,21 +119,40 @@ export function AuthForm({ allowRegister = true, onSuccess, compact = false }: P
     document.head.appendChild(script)
   }, [googleClientId, loginWithGoogle, mode, onSuccess, toast])
 
+  const switchMode = (next: typeof mode) => {
+    setMode(next)
+    setError(null)
+    setNotice(null)
+  }
+
+  const heading = {
+    login: ['Hola de nuevo.', allowRegister ? 'Entrá con tu correo o con Google.' : 'Entrá con la cuenta que te dio administración.'],
+    register: ['Creá tu cuenta.', 'Tus turnos, tu QR y tus puntos en un solo lugar.'],
+    forgot: ['Recuperá tu acceso.', 'Te mandamos un enlace para crear una contraseña nueva.'],
+  }[mode]
+
   return (
     <div className={compact ? '' : 'border border-ink/15 bg-paper p-6 sm:p-8'}>
-      {allowRegister && (
-        <div className="mb-6 flex gap-1 border border-ink/15 p-1">
+      {compact && (
+        <div className="mb-7">
+          <h2 className="font-display text-[28px] font-extrabold leading-tight tracking-[-0.03em] text-ink">
+            {heading[0]}
+          </h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-ink/55">{heading[1]}</p>
+        </div>
+      )}
+
+      {allowRegister && mode !== 'forgot' && (
+        <div role="tablist" aria-label="Entrar o crear cuenta" className="mb-6 grid grid-cols-2 border-b border-ink/15">
           {(['login', 'register'] as const).map((item) => (
             <button
               key={item}
               type="button"
-              onClick={() => {
-                setMode(item)
-                setError(null)
-                setNotice(null)
-              }}
-              className={`flex-1 py-2 font-mono text-[10px] uppercase tracking-[0.14em] transition-colors ${
-                mode === item ? 'bg-ink text-bone' : 'text-ink/50 hover:text-ink'
+              role="tab"
+              aria-selected={mode === item}
+              onClick={() => switchMode(item)}
+              className={`relative pb-3 font-mono text-[11px] uppercase tracking-[0.16em] transition-colors after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:transition-colors ${
+                mode === item ? 'text-ink after:bg-brass' : 'text-ink/45 after:bg-transparent hover:text-ink'
               }`}
             >
               {item === 'login' ? 'Entrar' : 'Crear cuenta'}
@@ -142,7 +161,7 @@ export function AuthForm({ allowRegister = true, onSuccess, compact = false }: P
         </div>
       )}
 
-      <form onSubmit={submit} className="space-y-3">
+      <form onSubmit={submit} className="space-y-4">
         {mode === 'register' && (
           <>
             <Field
@@ -150,12 +169,11 @@ export function AuthForm({ allowRegister = true, onSuccess, compact = false }: P
               value={form.name}
               onChange={(value) => setForm({ ...form, name: value })}
               placeholder="Nombre y apellido"
+              autoComplete="name"
               required
             />
             <label className="block">
-              <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.16em] text-ink/50">
-                Teléfono (opcional)
-              </span>
+              <FieldLabel>Teléfono (opcional)</FieldLabel>
               <PhoneInput value={form.phone} onChange={(value) => setForm({ ...form, phone: value })} />
             </label>
           </>
@@ -167,14 +185,9 @@ export function AuthForm({ allowRegister = true, onSuccess, compact = false }: P
           value={form.email}
           onChange={(value) => setForm({ ...form, email: value })}
           placeholder="vos@correo.com"
+          autoComplete="email"
           required
         />
-
-        {mode === 'forgot' && (
-          <p className="text-sm leading-relaxed text-ink/60">
-            Escribí el correo de tu cuenta y te mandamos un enlace para crear una contraseña nueva.
-          </p>
-        )}
 
         {mode !== 'forgot' && (
           <Field
@@ -182,23 +195,22 @@ export function AuthForm({ allowRegister = true, onSuccess, compact = false }: P
             type="password"
             value={form.password}
             onChange={(value) => setForm({ ...form, password: value })}
-            placeholder="Mínimo 8 caracteres"
+            placeholder={mode === 'register' ? 'Mínimo 8 caracteres' : 'Tu contraseña'}
+            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+            minLength={mode === 'register' ? 8 : undefined}
             required
+            aside={
+              mode === 'login' && (
+                <button
+                  type="button"
+                  onClick={() => switchMode('forgot')}
+                  className="text-[12px] text-ink/50 underline-offset-4 transition-colors hover:text-ink hover:underline"
+                >
+                  ¿La olvidaste?
+                </button>
+              )
+            }
           />
-        )}
-
-        {mode === 'login' && (
-          <button
-            type="button"
-            onClick={() => {
-              setMode('forgot')
-              setError(null)
-              setNotice(null)
-            }}
-            className="text-[11px] text-ink/50 underline underline-offset-4 hover:text-ink"
-          >
-            ¿Olvidaste tu contraseña?
-          </button>
         )}
 
         {mode === 'register' && (
@@ -208,14 +220,23 @@ export function AuthForm({ allowRegister = true, onSuccess, compact = false }: P
             value={form.password_confirmation}
             onChange={(value) => setForm({ ...form, password_confirmation: value })}
             placeholder="Otra vez"
+            autoComplete="new-password"
             required
           />
         )}
 
-        {error && <p className="border border-red-900/20 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-        {notice && <p className="border border-ink/15 bg-bone p-3 text-sm text-ink/80">{notice}</p>}
+        {error && (
+          <p role="alert" className="border-l-2 border-red-700 bg-red-50 px-4 py-3 text-sm text-red-800">
+            {error}
+          </p>
+        )}
+        {notice && (
+          <p role="status" className="border-l-2 border-brass bg-paper px-4 py-3 text-sm text-ink/80">
+            {notice}
+          </p>
+        )}
 
-        <button type="submit" disabled={submitting} className="btn-solid w-full disabled:opacity-50">
+        <button type="submit" disabled={submitting} className="btn-solid mt-2 w-full py-4 disabled:opacity-50">
           {submitting
             ? 'Un momento…'
             : mode === 'login'
@@ -229,42 +250,36 @@ export function AuthForm({ allowRegister = true, onSuccess, compact = false }: P
         {mode === 'forgot' && (
           <button
             type="button"
-            onClick={() => {
-              setMode('login')
-              setError(null)
-              setNotice(null)
-            }}
-            className="w-full text-center text-[11px] text-ink/50 underline underline-offset-4 hover:text-ink"
+            onClick={() => switchMode('login')}
+            className="w-full pt-1 text-center font-mono text-[10px] uppercase tracking-[0.16em] text-ink/50 transition-colors hover:text-ink"
           >
-            Volver a entrar
+            ← Volver a entrar
           </button>
         )}
 
         {googleClientId && mode !== 'forgot' && (
-          <div className="pt-2">
-            <div className="mb-3 flex items-center gap-3">
-              <span className="h-px flex-1 bg-ink/10" />
-              <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-ink/35">o</span>
-              <span className="h-px flex-1 bg-ink/10" />
+          <div className="pt-3">
+            <div className="mb-4 flex items-center gap-4">
+              <span className="h-px flex-1 bg-ink/15" />
+              <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">o</span>
+              <span className="h-px flex-1 bg-ink/15" />
             </div>
-            <div ref={googleRef} className="min-h-[44px]" />
-            <p className="mt-2 text-[11px] leading-relaxed text-ink/40">
-              Podés entrar o crear tu cuenta con Google. Solo usamos tu nombre y correo.
+            <div ref={googleRef} className="flex min-h-[44px] justify-center" />
+            <p className="mt-3 text-center text-[12px] leading-relaxed text-ink/45">
+              {allowRegister
+                ? 'Con Google entrás o creás tu cuenta. Solo usamos tu nombre y tu correo.'
+                : 'Usá la cuenta de Google con la que te dieron acceso.'}
             </p>
           </div>
         )}
       </form>
-
-      {mode === 'login' && (
-        <p className="mt-5 border-t border-ink/10 pt-4 text-[11px] leading-relaxed text-ink/45">
-          ¿Sos del equipo?{' '}
-          <Link to="/panel" className="underline underline-offset-4">
-            Entrá al panel
-          </Link>
-          .
-        </p>
-      )}
     </div>
+  )
+}
+
+function FieldLabel({ children }: { children: ReactNode }) {
+  return (
+    <span className="mb-2 block font-mono text-[10px] uppercase tracking-[0.16em] text-ink/60">{children}</span>
   )
 }
 
@@ -275,6 +290,9 @@ function Field({
   placeholder,
   type = 'text',
   required = false,
+  autoComplete,
+  minLength,
+  aside,
 }: {
   label: string
   value: string
@@ -282,20 +300,46 @@ function Field({
   placeholder?: string
   type?: string
   required?: boolean
+  autoComplete?: string
+  minLength?: number
+  aside?: ReactNode
 }) {
+  const [visible, setVisible] = useState(false)
+  const id = useId()
+  const isPassword = type === 'password'
+
   return (
-    <label className="block">
-      <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.16em] text-ink/50">
-        {label}
-      </span>
-      <input
-        type={type}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        required={required}
-        className="field"
-      />
-    </label>
+    <div>
+      <div className="flex items-baseline justify-between gap-3">
+        <label htmlFor={id}>
+          <FieldLabel>{label}</FieldLabel>
+        </label>
+        {aside}
+      </div>
+      <div className="relative">
+        <input
+          id={id}
+          type={isPassword && visible ? 'text' : type}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
+          required={required}
+          autoComplete={autoComplete}
+          minLength={minLength}
+          className={`field bg-paper ${isPassword ? 'pr-12' : ''}`}
+        />
+        {isPassword && (
+          <button
+            type="button"
+            onClick={() => setVisible((current) => !current)}
+            aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+            aria-pressed={visible}
+            className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-ink/40 transition-colors hover:text-ink"
+          >
+            {visible ? <EyeSlashIcon className="h-[18px] w-[18px]" /> : <EyeIcon className="h-[18px] w-[18px]" />}
+          </button>
+        )}
+      </div>
+    </div>
   )
 }
