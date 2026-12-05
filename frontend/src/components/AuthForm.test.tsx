@@ -11,6 +11,8 @@ const auth = vi.hoisted(() => ({
 }))
 vi.mock('../context/AuthContext', () => ({ useAuth: () => auth }))
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ toast: vi.fn() }) }))
+const google = vi.hoisted(() => ({ signInWithGoogle: vi.fn(async () => 'id-token-de-google') }))
+vi.mock('../lib/googleAuth', async (original) => ({ ...(await original<object>()), ...google }))
 
 function renderForm(props: Parameters<typeof AuthForm>[0] = {}) {
   return render(
@@ -59,5 +61,16 @@ describe('formulario de acceso', () => {
 
     expect(screen.queryByRole('tab', { name: 'Crear cuenta' })).not.toBeInTheDocument()
     expect(screen.getByText('Entrá con la cuenta que te dio administración.')).toBeInTheDocument()
+  })
+
+  it('con Google usa un botón propio, sin cuenta sugerida', async () => {
+    vi.stubEnv('VITE_GOOGLE_CLIENT_ID', 'cliente-123')
+    renderForm()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Continuar con Google' }))
+
+    expect(google.signInWithGoogle).toHaveBeenCalledWith('cliente-123')
+    expect(auth.loginWithGoogle).toHaveBeenCalledWith('id-token-de-google')
+    vi.unstubAllEnvs()
   })
 })

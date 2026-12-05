@@ -1,10 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useState } from 'react'
 import { PhoneInput } from './PhoneInput'
 import type { FormEvent, ReactNode } from 'react'
 import { ArrowRightIcon, EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { api, ApiError } from '../lib/api'
+import { GoogleAuthError, signInWithGoogle } from '../lib/googleAuth'
 
 type Props = {
   allowRegister?: boolean
@@ -27,7 +28,6 @@ export function AuthForm({ allowRegister = true, onSuccess, compact = false }: P
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const googleRef = useRef<HTMLDivElement>(null)
   const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? ''
 
   const submit = async (event: FormEvent) => {
@@ -65,59 +65,37 @@ export function AuthForm({ allowRegister = true, onSuccess, compact = false }: P
     }
   }
 
-  useEffect(() => {
-    if (!googleClientId || !googleRef.current) return
-    const init = () => {
-      const google = (window as any).google
-      if (!google?.accounts?.id || !googleRef.current) return
-      googleRef.current.innerHTML = ''
-      google.accounts.id.initialize({
-        client_id: googleClientId,
-        callback: async (response: { credential?: string }) => {
-          if (!response.credential) return
-          setSubmitting(true)
-          setError(null)
-          try {
-            await loginWithGoogle(response.credential)
-            toast('Bienvenido.')
-            onSuccess?.()
-          } catch (cause) {
-            const message = cause instanceof ApiError ? cause.firstError() : 'No pudimos iniciar sesión con Google.'
-            setError(message)
-            toast(message, 'error')
-          } finally {
-            setSubmitting(false)
-          }
-        },
-      })
-      google.accounts.id.renderButton(googleRef.current, {
-        // Negro como los botones del sitio.
-        theme: 'filled_black',
-        size: 'large',
-        shape: 'rectangular',
-        width: Math.min(googleRef.current.offsetWidth || 360, 400),
-        text: mode === 'login' ? 'signin_with' : 'signup_with',
-        locale: 'es',
-      })
-    }
-
-    if ((window as any).google?.accounts?.id) {
-      init()
+  const continueWithGoogle = async () => {
+    setError(null)
+    setNotice(null)
+    let idToken: string
+    try {
+      idToken = await signInWithGoogle(googleClientId)
+    } catch (cause) {
+      if (cause instanceof GoogleAuthError && cause.code === 'popup-blocked') {
+        const message = 'Tu navegador bloqueó la ventana de Google. Permití ventanas emergentes para este sitio y probá de nuevo.'
+        setError(message)
+        toast(message, 'error')
+      } else if (cause instanceof GoogleAuthError && cause.code === 'invalid') {
+        setError('No pudimos verificar la respuesta de Google. Probá de nuevo.')
+      }
+      // "cancelled" (cerró o rechazó) y "superseded" (volvió a tocar el botón): nada que avisar.
       return
     }
-    const existing = document.querySelector('script[data-google-gis="1"]') as HTMLScriptElement | null
-    if (existing) {
-      existing.addEventListener('load', init)
-      return () => existing.removeEventListener('load', init)
+
+    setSubmitting(true)
+    try {
+      await loginWithGoogle(idToken)
+      toast('Bienvenido.')
+      onSuccess?.()
+    } catch (cause) {
+      const message = cause instanceof ApiError ? cause.firstError() : 'No pudimos iniciar sesión con Google.'
+      setError(message)
+      toast(message, 'error')
+    } finally {
+      setSubmitting(false)
     }
-    const script = document.createElement('script')
-    script.src = 'https://accounts.google.com/gsi/client'
-    script.async = true
-    script.defer = true
-    script.dataset.googleGis = '1'
-    script.onload = init
-    document.head.appendChild(script)
-  }, [googleClientId, loginWithGoogle, mode, onSuccess, toast])
+  }
 
   const switchMode = (next: typeof mode) => {
     setMode(next)
@@ -264,7 +242,15 @@ export function AuthForm({ allowRegister = true, onSuccess, compact = false }: P
               <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink/40">o</span>
               <span className="h-px flex-1 bg-ink/15" />
             </div>
-            <div ref={googleRef} className="flex min-h-[44px] justify-center" />
+            <button
+              type="button"
+              onClick={() => void continueWithGoogle()}
+              disabled={submitting}
+              className="btn-outline w-full gap-3 bg-paper py-4 disabled:opacity-50"
+            >
+              <GoogleLogo />
+              {mode === 'register' ? 'Registrarme con Google' : 'Continuar con Google'}
+            </button>
             <p className="mt-3 text-center text-[12px] leading-relaxed text-ink/45">
               {allowRegister
                 ? 'Con Google entrás o creás tu cuenta. Solo usamos tu nombre y tu correo.'
@@ -274,6 +260,18 @@ export function AuthForm({ allowRegister = true, onSuccess, compact = false }: P
         )}
       </form>
     </div>
+  )
+}
+
+/** Logo oficial de Google ("G" de cuatro colores). */
+function GoogleLogo() {
+  return (
+    <svg viewBox="0 0 48 48" aria-hidden="true" className="h-[18px] w-[18px] shrink-0">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
   )
 }
 
