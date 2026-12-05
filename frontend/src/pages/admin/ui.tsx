@@ -383,7 +383,7 @@ export function useHeaderHeight(): number {
   return height
 }
 
-export type SubTab<K extends string> = { key: K; label: string; dirty?: boolean; count?: number }
+export type SubTab<K extends string> = { key: K; label: string; dirty?: boolean; alert?: boolean; count?: number }
 
 /**
  * Pestañas internas de una página del admin. Quedan pegadas arriba al bajar y, en celular, se
@@ -432,6 +432,7 @@ export function SubTabs<K extends string>({ tabs, value, onChange, label }: { ta
               {tab.label}
               {tab.count !== undefined && <span className={active ? 'text-brass/70' : 'text-bone/30'}>{tab.count}</span>}
               {tab.dirty && <span className="h-1.5 w-1.5 rounded-full bg-brass" aria-label="con cambios sin guardar" />}
+              {tab.alert && <span className="h-1.5 w-1.5 rounded-full bg-red-400" aria-label="con alertas" />}
             </button>
           )
         })}
