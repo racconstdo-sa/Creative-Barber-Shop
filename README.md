@@ -533,8 +533,9 @@ devoluciones se hacen desde el panel de Recurrente.
 
 ## Copias de seguridad
 
-Todas las noches a las 03:00 se guarda una copia de la base (`mysqldump` comprimido) y de las fotos
-subidas en `backend/storage/app/backups/`. Se conservan los últimos `BACKUP_KEEP_DAYS` días (14).
+Todas las noches a las 03:00 se guarda una copia de la base (`mysqldump` comprimido) y de los archivos
+subidos (fotos del panel y comprobantes de compras) en `backend/storage/app/backups/`. Se conservan los
+últimos `BACKUP_KEEP_DAYS` días (14).
 
 ```bash
 docker compose exec api php artisan app:backup            # copia ahora (base + fotos)
@@ -543,11 +544,70 @@ docker compose exec api php artisan app:restore db-casanueve-20261125-030000.sql
 ```
 
 `app:restore` pide confirmación y, antes de restaurar, guarda una copia de lo que hay en ese momento.
-Las fotos se restauran descomprimiendo el `uploads-*.tar.gz` dentro de `backend/storage/app/`.
+Los archivos se restauran descomprimiendo el `uploads-*.tar.gz` dentro de `backend/storage/app/`.
 
-> **Guardá las copias fuera del servidor.** Si se pierde el disco, se pierden también las copias.
-> Bajalas con `docker compose cp api:/var/www/storage/app/backups ./backups` o sincronizalas con
-> un almacenamiento externo (S3, Backblaze, Google Drive con rclone…).
+### Copias en Cloudflare R2
+
+Si se pierde el disco del servidor, se pierden también las copias locales. Con R2 configurado, la
+misma tarea de las 03:00 sube la base a un bucket y la ordena así:
+
+| Carpeta en R2 | Qué guarda | Se borra |
+| --- | --- | --- |
+| `diarios/` | la copia de cada noche | a los 7 días (`BACKUP_CLOUD_DAILY_DAYS`) |
+| `semanales/` | una por semana | a los 30 días (`BACKUP_CLOUD_WEEKLY_DAYS`) |
+| `mensuales/` | una por mes | a los 32 días (`BACKUP_CLOUD_MONTHLY_DAYS`) |
+| `conservadas/` | las que se guardan a mano | nunca: se borran a mano |
+| `archivos/` | espejo de fotos y comprobantes | cuando se borran del sitio pasan a `papelera/` |
+| `papelera/` | archivos borrados del sitio | a los 32 días |
+
+Para no pasarse del plan gratis (10 GB, 1 millón de escrituras al mes):
+
+- La base se sube **una sola vez** por noche; la semanal y la mensual son copias dentro del bucket.
+- Las fotos se suben **una sola vez** cada una (no un `.tar.gz` diario con todas).
+- Las fotos se achican en el navegador antes de subirlas (WebP, 1920 px como máximo).
+- Lo vencido lo borra la app; nunca borra la copia más nueva de cada nivel, así, si las copias dejan
+  de correr, no se queda sin nada. No hace falta configurar reglas de ciclo de vida en R2.
+- Si el bucket pasa de `BACKUP_CLOUD_WARN_GB` (8 GB) llega un aviso a `ALERT_EMAIL`; también si falla
+  la subida.
+
+**Configurar (una sola vez):**
+
+1. Cloudflare → **R2** → *Create bucket* (por ejemplo `creative-barber-backups`). Privado, sin dominio público.
+2. **R2 → Manage API tokens → Create API token**: permiso *Object Read & Write*, aplicado solo a ese
+   bucket. Anotá el *Access Key ID*, el *Secret Access Key* y el endpoint
+   (`https://<ID de la cuenta>.r2.cloudflarestorage.com`).
+3. En el `.env` del servidor:
+
+   ```env
+   BACKUP_R2_ENDPOINT=https://<ID de la cuenta>.r2.cloudflarestorage.com
+   BACKUP_R2_BUCKET=creative-barber-backups
+   BACKUP_R2_ACCESS_KEY_ID=...
+   BACKUP_R2_SECRET_ACCESS_KEY=...
+   ```
+
+4. `docker compose -f docker-compose.prod.yml up -d` y probar con una copia a mano:
+
+   ```bash
+   docker compose -f docker-compose.prod.yml exec app php artisan app:backup
+   docker compose -f docker-compose.prod.yml exec app php artisan app:backup-cloud
+   ```
+
+**Ver, conservar y borrar** (con `docker compose -f docker-compose.prod.yml exec app` delante):
+
+```bash
+php artisan app:backup-cloud                         # lista y espacio usado
+php artisan app:backup-cloud list mensuales          # solo un nivel
+php artisan app:backup-cloud keep mensuales/db-barbershop-20261201-030000.sql.gz   # no vence
+php artisan app:backup-cloud delete conservadas/db-barbershop-20261201-030000.sql.gz
+php artisan app:backup-cloud download db-barbershop-20261201-030000.sql.gz
+php artisan app:restore semanales/db-barbershop-20261122-030000.sql.gz   # la baja y restaura
+```
+
+Si una copia está en varios niveles (la del día 1 queda en diarios, semanales y mensuales), para
+`keep` y `delete` hay que poner la ruta completa.
+
+**Servidor nuevo:** con el `.env` de antes, `php artisan app:backup-cloud pull-files` baja fotos y
+comprobantes, y `php artisan app:restore <copia>` trae la base desde R2.
 
 ## Correo con Resend
 
