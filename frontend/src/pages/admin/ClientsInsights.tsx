@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import { formatLongDate } from '../../lib/format'
 import type { ClientsReport } from '../../types'
-import { Card, EmptyState } from './ui'
+import { Card, EmptyState, LoadingRows } from './ui'
 import { waLink } from '../../data/site'
 
 const days = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
@@ -11,12 +11,16 @@ const order = [1, 2, 3, 4, 5, 6, 0]
 
 export function ClientsInsights({ from, to }: { from: string; to: string }) {
   const [data, setData] = useState<ClientsReport | null>(null)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    api.admin.clientsReport(from, to).then(setData).catch(() => setData(null))
+    setFailed(false)
+    api.admin.clientsReport(from, to).then(setData).catch(() => { setData(null); setFailed(true) })
   }, [from, to])
 
-  if (!data) return null
+  // Ahora vive en su propia pestaña: mientras carga o si falla, se dice en vez de quedar en blanco.
+  if (failed) return <EmptyState text="No pudimos cargar el reporte de clientes." />
+  if (!data) return <LoadingRows />
 
   const hours = Array.from(new Set(Object.values(data.heatmap).flatMap((row) => Object.keys(row).map(Number)))).sort((a, b) => a - b)
   const max = Math.max(1, ...Object.values(data.heatmap).flatMap((row) => Object.values(row)))
@@ -24,16 +28,16 @@ export function ClientsInsights({ from, to }: { from: string; to: string }) {
   return (
     <>
       <Card title="Clientes" description="Un cliente es una cuenta o, si reservó como invitado, un teléfono.">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[
             ['Atendidos', data.clients_in_period, 'en el período'],
             ['Nuevos', data.new_clients, 'primera visita'],
             ['Recurrentes', data.returning_clients, 'ya habían venido'],
             ['Vuelven cada', data.avg_return_days ? `${data.avg_return_days} días` : '—', 'promedio, último año'],
           ].map(([label, value, sub]) => (
-            <div key={String(label)} className="border border-bone/15 p-4">
+            <div key={String(label)} className="border border-bone/15 p-3 sm:p-4">
               <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-bone/40">{label}</p>
-              <p className="mt-2 font-display text-2xl font-extrabold">{value}</p>
+              <p className="mt-1.5 font-display text-xl font-extrabold sm:text-2xl">{value}</p>
               <p className="mt-1 text-[11px] text-bone/45">{sub}</p>
             </div>
           ))}
@@ -53,16 +57,17 @@ export function ClientsInsights({ from, to }: { from: string; to: string }) {
         {data.at_risk.length === 0 ? (
           <EmptyState text="Nadie en riesgo. 👌" />
         ) : (
-          <div className="divide-y divide-bone/10 border-y border-bone/10">
+          // Con muchos clientes en riesgo la lista tiene su propio scroll y no estira la pestaña.
+          <div className="max-h-[50vh] divide-y divide-bone/10 overflow-y-auto overscroll-contain border-y border-bone/10">
             {data.at_risk.map((c, i) => (
-              <div key={`${c.name}-${i}`} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                <span>
+              <div key={`${c.name}-${i}`} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <span className="min-w-0">
                   {c.name}
                   <span className="text-bone/40"> · {c.visits} visita(s) · última {formatLongDate(c.last_visit)} (hace {c.days_since} días)
                     {c.usual_every_days ? ` · solía venir cada ${c.usual_every_days} días` : ''}</span>
                 </span>
                 {waLink(c.phone) && (
-                  <a href={waLink(c.phone)} target="_blank" rel="noreferrer" className="btn-outline-light text-[9px]">
+                  <a href={waLink(c.phone)} target="_blank" rel="noreferrer" className="btn-outline-light shrink-0 px-3 py-2 text-[9px]">
                     WhatsApp
                   </a>
                 )}

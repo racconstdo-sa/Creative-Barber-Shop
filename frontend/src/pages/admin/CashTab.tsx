@@ -6,7 +6,7 @@ import { useToast } from '../../context/ToastContext'
 import { api, ApiError } from '../../lib/api'
 import { formatClock, formatDate, formatDateTime, formatMoney, paymentLabels, todayISO } from '../../lib/format'
 import type { AdminBarber, CashMethod, CashSummary, PaymentMethod } from '../../types'
-import { Card, EmptyState, Field, LoadingRows, SectionHeader, Select, TextArea } from './ui'
+import { Card, EmptyState, Field, LoadingRows, Modal, ScrollBox, SectionHeader, Select, TextArea } from './ui'
 
 const toCents = (value: string) => Math.max(0, Math.round((Number(value.replace(',', '.')) || 0) * 100))
 
@@ -21,6 +21,8 @@ export function CashTab() {
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
   const [paying, setPaying] = useState<Record<number, { method: PaymentMethod; amount: string; tip: string; gift: string; ref: string }>>({})
+  // Turno sin cobrar abierto en la ventana de cobro.
+  const [charging, setCharging] = useState<number | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -81,6 +83,7 @@ export function CashTab() {
         delete next[id]
         return next
       })
+      setCharging(null)
       await load()
     } catch (cause) {
       toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos registrar el cobro.', 'error')
@@ -99,32 +102,30 @@ export function CashTab() {
         description="Lo cobrado en el día por medio de pago, propinas y comisiones de cada barbero. Al final del día contá el efectivo y cerrá la caja."
       />
 
-      <Card title="Día">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Fecha" type="date" value={date} onChange={setDate} />
-          {barbers.length > 0 && (
-            <Select
-              label="Barbero"
-              value={barberId}
-              onChange={setBarberId}
-              options={[['', 'Todo el studio'], ...barbers.map((b): [string, string] => [String(b.id), b.name])]}
-            />
-          )}
-        </div>
-      </Card>
+      <div className="grid grid-cols-2 gap-3 sm:max-w-lg">
+        <Field label="Fecha" type="date" value={date} onChange={setDate} />
+        {barbers.length > 0 && (
+          <Select
+            label="Barbero"
+            value={barberId}
+            onChange={setBarberId}
+            options={[['', 'Todo el studio'], ...barbers.map((b): [string, string] => [String(b.id), b.name])]}
+          />
+        )}
+      </div>
 
       {loading || !data ? (
         <LoadingRows />
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {(Object.keys(data.methods) as CashMethod[]).map((method) => {
               const m = data.methods[method]
               return (
-                <div key={method} className="border border-bone/15 p-4">
+                <div key={method} className="border border-bone/15 p-3 sm:p-4">
                   <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-bone/40">{m.label}</p>
-                  <p className="mt-2 font-display text-2xl font-extrabold">{formatMoney(m.total_cents)}</p>
-                  <p className="mt-1 text-[11px] text-bone/45">
+                  <p className="mt-1.5 font-display text-xl font-extrabold sm:text-2xl">{formatMoney(m.total_cents)}</p>
+                  <p className="mt-1 text-[11px] leading-snug text-bone/45">
                     Servicios {formatMoney(m.services_cents)} · Propinas {formatMoney(m.tips_cents)}
                     {m.shop_cents ? ` · Tienda ${formatMoney(m.shop_cents)}` : ''}
                     {m.prepaid_sales_cents ? ` · Paquetes/regalos ${formatMoney(m.prepaid_sales_cents)}` : ''}
@@ -132,10 +133,10 @@ export function CashTab() {
                 </div>
               )
             })}
-            <div className="border border-brass/40 bg-brass/[0.06] p-4">
+            <div className="border border-brass/40 bg-brass/[0.06] p-3 sm:p-4">
               <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-brass">Total del día</p>
-              <p className="mt-2 font-display text-2xl font-extrabold">{formatMoney(data.totals.total_cents)}</p>
-              <p className="mt-1 text-[11px] text-bone/45">
+              <p className="mt-1.5 font-display text-xl font-extrabold sm:text-2xl">{formatMoney(data.totals.total_cents)}</p>
+              <p className="mt-1 text-[11px] leading-snug text-bone/45">
                 {data.totals.paid_appointments} cobrados · {data.totals.unpaid_appointments} sin cobrar
                 {data.totals.prepaid_used_cents ? ` · ${formatMoney(data.totals.prepaid_used_cents)} con prepagos` : ''}
               </p>
@@ -146,9 +147,9 @@ export function CashTab() {
             {data.barbers.length === 0 ? (
               <EmptyState text="Todavía no hay turnos cobrados en este día." />
             ) : (
-              <div className="overflow-x-auto">
+              <ScrollBox size="sm" label="Comisiones por barbero">
                 <table className="w-full min-w-[560px] text-left text-sm">
-                  <thead className="font-mono text-[9px] uppercase tracking-[0.14em] text-bone/40">
+                  <thead className="sticky top-0 bg-ink font-mono text-[9px] uppercase tracking-[0.14em] text-bone/40">
                     <tr className="border-b border-bone/10">
                       <th className="py-2 pr-2">Barbero</th><th className="py-2 pr-2">Turnos</th><th className="py-2 pr-2">Servicios</th>
                       <th className="py-2 pr-2">Comisión</th><th className="py-2 pr-2">Propinas</th><th className="py-2">A pagar</th>
@@ -167,68 +168,35 @@ export function CashTab() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollBox>
             )}
           </Card>
 
-          <Card title="Completados sin cobrar" description="Turnos validados a los que todavía no se les registró el pago.">
+          <Card title={`Completados sin cobrar (${data.unpaid.length})`} description="Turnos validados a los que todavía no se les registró el pago.">
             {data.unpaid.length === 0 ? (
               <EmptyState text="Todo cobrado." />
             ) : (
-              <div className="space-y-3">
-                {data.unpaid.map((a) => {
-                  const draft = paying[a.id] ?? { method: 'cash' as PaymentMethod, amount: (a.price_cents / 100).toFixed(2), tip: '', gift: '', ref: '' }
-                  const set = (patch: Partial<typeof draft>) => setPaying((p) => ({ ...p, [a.id]: { ...draft, ...patch } }))
-                  return (
-                    <div key={a.id} className="grid items-end gap-3 border border-bone/10 p-3 sm:grid-cols-[1.4fr_1fr_100px_100px_auto]">
-                      <div>
-                        <p className="text-sm font-medium">{a.customer_name}</p>
-                        <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-bone/40">
-                          {a.code} · {a.start_time} · {a.barber_name ?? '—'} · {a.service_name ?? '—'}
-                        </p>
-                      </div>
-                      <Select
-                        label="Medio"
-                        value={draft.method}
-                        onChange={(v) => set({ method: v as PaymentMethod })}
-                        options={Object.entries(paymentLabels).map(([value, label]) => ({ value, label }))}
-                      />
-                      {draft.method === 'gift_card' ? (
-                        <Field label="Código de la tarjeta" value={draft.gift} onChange={(v) => set({ gift: v.toUpperCase() })} placeholder="CB-G-XXXXXX" />
-                      ) : draft.method === 'package' ? (
-                        <p className="pb-2 text-[11px] text-bone/45">Se descuenta una sesión del paquete del cliente.</p>
-                      ) : (
-                        <Field label="Cobrado (Q)" value={draft.amount} onChange={(v) => set({ amount: v })} />
-                      )}
-                      <Field label="Propina (Q)" value={draft.tip} onChange={(v) => set({ tip: v })} placeholder="0" />
-                      {(draft.method === 'card' || draft.method === 'transfer') && (
-                        <div className="sm:col-span-5 sm:max-w-xs">
-                          <Field
-                            label={draft.method === 'card' ? 'N.º de autorización *' : 'N.º de transferencia *'}
-                            value={draft.ref}
-                            onChange={(v) => set({ ref: v.toUpperCase() })}
-                            required
-                          />
-                        </div>
-                      )}
-                      <button
-                        type="button"
-                        disabled={busy || ((draft.method === 'card' || draft.method === 'transfer') && !draft.ref.trim())}
-                        onClick={() => void pay(a.id, a.price_cents)}
-                        className="btn-brass disabled:opacity-40"
-                      >
-                        Cobrar
-                      </button>
+              <ScrollBox size="sm" label="Turnos sin cobrar" className="divide-y divide-bone/10">
+                {data.unpaid.map((a) => (
+                  <div key={a.id} className="flex items-center justify-between gap-3 p-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">{a.customer_name}</p>
+                      <p className="truncate font-mono text-[10px] uppercase tracking-[0.12em] text-bone/40">
+                        {a.start_time} · {a.barber_name ?? '—'} · {a.service_name ?? '—'} · {formatMoney(a.price_cents)}
+                      </p>
                     </div>
-                  )
-                })}
-              </div>
+                    <button type="button" onClick={() => setCharging(a.id)} className="btn-brass shrink-0 px-3 py-2 text-[9px]">
+                      Cobrar
+                    </button>
+                  </div>
+                ))}
+              </ScrollBox>
             )}
           </Card>
 
           {data.orders.length > 0 && (
             <Card title="Tienda" description="Pedidos entregados y pagados este día.">
-              <div className="divide-y divide-bone/10">
+              <div className="max-h-72 divide-y divide-bone/10 overflow-y-auto overscroll-contain">
                 {data.orders.map((o) => (
                   <div key={o.code} className="flex justify-between py-2 text-sm">
                     <span>{o.code} · {o.customer_name}</span>
@@ -244,7 +212,7 @@ export function CashTab() {
 
           {(data.redemptions?.length ?? 0) > 0 && (
             <Card title="Canjes de puntos" description="Premios entregados este día sin cobro: el cliente los pagó con sus puntos.">
-              <div className="divide-y divide-bone/10">
+              <div className="max-h-72 divide-y divide-bone/10 overflow-y-auto overscroll-contain">
                 {(data.redemptions ?? []).map((r) => (
                   <div key={r.code} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
                     <span>
@@ -281,7 +249,7 @@ export function CashTab() {
             </form>
 
             {data.closings.length > 0 && (
-              <div className="mt-5 divide-y divide-bone/10 border-t border-bone/10">
+              <div className="mt-5 max-h-60 divide-y divide-bone/10 overflow-y-auto overscroll-contain border-t border-bone/10">
                 {data.closings.map((c) => (
                   <div key={c.id} className="flex flex-wrap justify-between gap-2 py-2 text-xs text-bone/60">
                     <span>
@@ -302,6 +270,50 @@ export function CashTab() {
           </Card>
         </>
       )}
+
+      {data && charging !== null && (() => {
+        const a = data.unpaid.find((x) => x.id === charging)
+        if (!a) return null
+        const draft = paying[a.id] ?? { method: 'cash' as PaymentMethod, amount: (a.price_cents / 100).toFixed(2), tip: '', gift: '', ref: '' }
+        const set = (patch: Partial<typeof draft>) => setPaying((p) => ({ ...p, [a.id]: { ...draft, ...patch } }))
+        const needsRef = draft.method === 'card' || draft.method === 'transfer'
+        return (
+          <Modal
+            title={a.customer_name}
+            subtitle={`Cobrar · ${a.code}`}
+            onClose={() => setCharging(null)}
+            footer={
+              <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={busy || (needsRef && !draft.ref.trim())} onClick={() => void pay(a.id, a.price_cents)} className="btn-brass disabled:opacity-40">
+                  {busy ? 'Cobrando…' : 'Cobrar'}
+                </button>
+                <button type="button" onClick={() => setCharging(null)} className="btn-outline-light">Cancelar</button>
+              </div>
+            }
+          >
+            <p className="text-sm text-bone/60">{a.start_time} · {a.barber_name ?? '—'} · {a.service_name ?? '—'} · precio {formatMoney(a.price_cents)}</p>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <Select
+                label="Medio"
+                value={draft.method}
+                onChange={(v) => set({ method: v as PaymentMethod })}
+                options={Object.entries(paymentLabels).map(([value, label]) => ({ value, label }))}
+              />
+              {draft.method === 'gift_card' ? (
+                <Field label="Código de la tarjeta" value={draft.gift} onChange={(v) => set({ gift: v.toUpperCase() })} placeholder="CB-G-XXXXXX" />
+              ) : draft.method === 'package' ? (
+                <p className="self-end pb-2 text-[11px] text-bone/45">Se descuenta una sesión del paquete del cliente.</p>
+              ) : (
+                <Field label="Cobrado (Q)" value={draft.amount} onChange={(v) => set({ amount: v })} />
+              )}
+              <Field label="Propina (Q)" value={draft.tip} onChange={(v) => set({ tip: v })} placeholder="0" />
+              {needsRef && (
+                <Field label={draft.method === 'card' ? 'N.º de autorización *' : 'N.º de transferencia *'} value={draft.ref} onChange={(v) => set({ ref: v.toUpperCase() })} required />
+              )}
+            </div>
+          </Modal>
+        )
+      })()}
     </div>
   )
 }

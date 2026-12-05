@@ -13,16 +13,25 @@ class ReviewController extends AdminController
         $data = $request->validate([
             'status' => ['nullable', 'in:all,published,unpublished'],
             'barber_id' => ['nullable', 'integer', 'exists:barbers,id'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
-        $reviews = Review::with(['barber:id,name,slug', 'service:id,name', 'appointment:id,code'])
+        $base = Review::query()
             ->whereNotNull('submitted_at')
+            ->when($data['barber_id'] ?? null, fn ($q, $id) => $q->where('barber_id', $id));
+
+        // Cantidades por estado (con el filtro de barbero), para las pestañas.
+        $published = (clone $base)->where('is_published', true)->count();
+        $all = (clone $base)->count();
+
+        $reviews = (clone $base)
+            ->with(['barber:id,name,slug', 'service:id,name', 'appointment:id,code'])
             ->when(($data['status'] ?? 'all') === 'published', fn ($q) => $q->where('is_published', true))
             ->when(($data['status'] ?? 'all') === 'unpublished', fn ($q) => $q->where('is_published', false))
-            ->when($data['barber_id'] ?? null, fn ($q, $id) => $q->where('barber_id', $id))
             ->latest('submitted_at')
-            ->limit(200)
-            ->get();
+            ->orderByDesc('id')
+            ->paginate((int) ($data['per_page'] ?? 20));
 
         $byBarber = Review::query()
             ->join('barbers', 'barbers.id', '=', 'reviews.barber_id')
@@ -37,7 +46,14 @@ class ReviewController extends AdminController
             ])->values();
 
         return response()->json([
-            'data' => $reviews->map->toAdminArray()->values(),
+            'data' => collect($reviews->items())->map->toAdminArray()->values(),
+            'meta' => [
+                'current_page' => $reviews->currentPage(),
+                'last_page' => $reviews->lastPage(),
+                'per_page' => $reviews->perPage(),
+                'total' => $reviews->total(),
+            ],
+            'summary' => ['all' => $all, 'published' => $published, 'unpublished' => $all - $published],
             'by_barber' => $byBarber,
             'pending_requests' => Review::whereNull('submitted_at')->where('requested_at', '>', now()->subDays(Review::LINK_DAYS))->count(),
         ]);
