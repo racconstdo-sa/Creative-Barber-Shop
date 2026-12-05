@@ -648,12 +648,8 @@ export const api = {
     },
     search: (q: string, signal?: AbortSignal) =>
       request<{ query: string; groups: AdminSearchGroup[] }>(`/admin/search?q=${encodeURIComponent(q)}`, { signal }),
-    users: (params?: { q?: string; role?: string }) => {
-      const search = new URLSearchParams()
-      if (params) for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && String(v) !== '') search.set(k, String(v))
-      const qs = search.toString()
-      return request<{ data: AdminUser[] }>(`/admin/users${qs ? `?${qs}` : ''}`)
-    },
+    users: (params: { q?: string; role?: string; page?: number; per_page?: number } = {}) =>
+      request<{ data: AdminUser[]; meta: PageMeta; summary: Record<string, number> }>(`/admin/users${listQuery(params)}`),
     updateUser: (id: number, payload: { role: string }) => request<{ message: string; user: AdminUser }>(`/admin/users/${id}`, { method: 'PUT', body: json(payload) }),
     updateUserBarber: (id: number, barberId: number | null) =>
       request<{ message: string; user: AdminUser }>(`/admin/users/${id}/barber`, { method: 'PUT', body: json({ barber_id: barberId }) }),

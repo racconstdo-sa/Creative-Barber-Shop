@@ -17,20 +17,48 @@ class UserController extends Controller
     {
         $validated = $request->validate([
             'q' => ['nullable', 'string', 'max:120'],
-            'role' => ['nullable', Rule::in([User::ROLE_CLIENT, User::ROLE_BARBER, User::ROLE_RECEPTIONIST, User::ROLE_ADMIN])],
+            // "staff" = todo el equipo (cualquier rol menos cliente).
+            'role' => ['nullable', Rule::in(['staff', User::ROLE_CLIENT, User::ROLE_BARBER, User::ROLE_RECEPTIONIST, User::ROLE_ADMIN])],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
-        $query = User::query()->orderBy('name');
+        $base = User::query();
         if (!empty($validated['q'])) {
-            $q = $validated['q'];
-            $query->where(function ($inner) use ($q) {
-                $inner->where('name', 'like', "%{$q}%")->orWhere('email', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%");
+            $q = '%' . addcslashes($validated['q'], '%_\\') . '%';
+            $base->where(function ($inner) use ($q) {
+                $inner->where('name', 'like', $q)->orWhere('email', 'like', $q)->orWhere('phone', 'like', $q);
             });
         }
-        if (!empty($validated['role'])) $query->where('role', $validated['role']);
 
-        $users = $query->limit(100)->get()->map(fn (User $u) => $this->userPayload($u))->values();
-        return response()->json(['data' => $users]);
+        // Cantidades por rol con la misma búsqueda, para las pestañas de filtro.
+        $byRole = (clone $base)->selectRaw('role, COUNT(*) as total')->groupBy('role')->pluck('total', 'role');
+        $summary = ['all' => (int) $byRole->sum()];
+        foreach ([User::ROLE_ADMIN, User::ROLE_RECEPTIONIST, User::ROLE_BARBER, User::ROLE_CLIENT] as $role) {
+            $summary[$role] = (int) ($byRole[$role] ?? 0);
+        }
+        $summary['staff'] = $summary['all'] - $summary[User::ROLE_CLIENT];
+
+        $query = (clone $base)->with('barber')->orderBy('name')->orderBy('id');
+        $role = $validated['role'] ?? null;
+        if ($role === 'staff') {
+            $query->where('role', '!=', User::ROLE_CLIENT);
+        } elseif ($role) {
+            $query->where('role', $role);
+        }
+
+        $page = $query->paginate((int) ($validated['per_page'] ?? 30));
+
+        return response()->json([
+            'data' => collect($page->items())->map(fn (User $u) => $this->userPayload($u))->values(),
+            'meta' => [
+                'current_page' => $page->currentPage(),
+                'last_page' => $page->lastPage(),
+                'per_page' => $page->perPage(),
+                'total' => $page->total(),
+            ],
+            'summary' => $summary,
+        ]);
     }
 
     public function update(Request $request, User $user)
