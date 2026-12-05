@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom/vitest'
 import { afterEach, vi } from 'vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
+
+// Con la suite completa corriendo, la segunda tanda de una lista paginada a veces tarda más que
+// el segundo por defecto de findBy*/waitFor y el test fallaba al azar.
+configure({ asyncUtilTimeout: 3000 })
 
 afterEach(() => {
   cleanup()
