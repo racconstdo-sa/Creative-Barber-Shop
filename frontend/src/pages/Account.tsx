@@ -870,7 +870,11 @@ function Dashboard({ onLogout }: { onLogout: () => Promise<void> }) {
                       <DateInput
                         ariaLabel="Fecha de cumpleaños"
                         value={birthday}
+                        min="1920-01-01"
                         max={new Date().toISOString().slice(0, 10)}
+                        calendar="custom"
+                        calendarStart="years"
+                        calendarYear={new Date().getFullYear() - 25}
                         disabled={busy === 'prefs' || !!offlineSince}
                         onChange={(value) => {
                           setBirthday(value)

@@ -1,5 +1,6 @@
 import { CalendarDaysIcon } from '@heroicons/react/24/outline'
 import { useEffect, useRef, useState } from 'react'
+import { CalendarPicker } from './CalendarPicker'
 
 /** "2026-12-02" → "02/12/2026". */
 export function isoToDmy(iso?: string | null): string {
@@ -27,7 +28,8 @@ function mask(text: string): string {
 
 /**
  * Fecha que se ve y se escribe como día/mes/año, sin importar el idioma del navegador.
- * Hacia afuera el valor sigue siendo "AAAA-MM-DD" (o vacío). El ícono abre el calendario del navegador.
+ * Hacia afuera el valor sigue siendo "AAAA-MM-DD" (o vacío). El ícono abre el calendario del navegador,
+ * o el propio del sitio con calendar="custom" (calendarStart="years" para fechas lejanas, como un cumpleaños).
  */
 export function DateInput({
   value,
@@ -39,6 +41,9 @@ export function DateInput({
   id,
   ariaLabel,
   disabled = false,
+  calendar = 'native',
+  calendarStart = 'days',
+  calendarYear,
 }: {
   value: string
   onChange: (value: string) => void
@@ -49,9 +54,26 @@ export function DateInput({
   id?: string
   ariaLabel?: string
   disabled?: boolean
+  calendar?: 'native' | 'custom'
+  calendarStart?: 'days' | 'years'
+  /** Año que muestra el calendario propio si todavía no hay fecha. */
+  calendarYear?: number
 }) {
   const [text, setText] = useState(() => isoToDmy(value))
+  const [open, setOpen] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
+  const wrapper = useRef<HTMLDivElement>(null)
+  const toggle = useRef<HTMLButtonElement>(null)
+
+  // El calendario propio se cierra al tocar afuera.
+  useEffect(() => {
+    if (!open) return
+    const close = (event: PointerEvent) => {
+      if (!wrapper.current?.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [open])
 
   // Si el valor cambia desde afuera (botones "Hoy", "Siguiente"...), se refleja aquí.
   useEffect(() => {
@@ -59,6 +81,10 @@ export function DateInput({
   }, [value])
 
   const openPicker = () => {
+    if (calendar === 'custom') {
+      setOpen((current) => !current)
+      return
+    }
     const input = picker.current
     if (!input) return
     try {
@@ -70,7 +96,7 @@ export function DateInput({
   }
 
   return (
-    <div className="relative">
+    <div ref={wrapper} className="relative">
       <input
         id={id}
         type="text"
@@ -99,28 +125,54 @@ export function DateInput({
         style={{ paddingRight: '2.75rem' }}
       />
       <button
+        ref={toggle}
         type="button"
         onClick={openPicker}
         disabled={disabled}
         aria-label="Abrir calendario"
+        aria-expanded={calendar === 'custom' ? open : undefined}
+        aria-haspopup={calendar === 'custom' ? 'dialog' : undefined}
         className="absolute inset-y-0 right-0 flex items-center px-3 opacity-60 hover:opacity-100"
       >
         <CalendarDaysIcon className="h-5 w-5" />
       </button>
-      <input
-        ref={picker}
-        type="date"
-        tabIndex={-1}
-        aria-hidden="true"
-        value={value}
-        min={min}
-        max={max}
-        onChange={(event) => {
-          onChange(event.target.value)
-          setText(isoToDmy(event.target.value))
-        }}
-        className="pointer-events-none absolute bottom-0 right-0 h-px w-px opacity-0"
-      />
+      {calendar === 'custom' && open && (
+        <div className="absolute left-0 top-full z-30 mt-2">
+          <CalendarPicker
+            value={value}
+            min={min}
+            max={max}
+            startView={calendarStart}
+            initialYear={calendarYear}
+            onSelect={(date) => {
+              onChange(date)
+              setText(isoToDmy(date))
+              setOpen(false)
+              toggle.current?.focus()
+            }}
+            onClose={() => {
+              setOpen(false)
+              toggle.current?.focus()
+            }}
+          />
+        </div>
+      )}
+      {calendar === 'native' && (
+        <input
+          ref={picker}
+          type="date"
+          tabIndex={-1}
+          aria-hidden="true"
+          value={value}
+          min={min}
+          max={max}
+          onChange={(event) => {
+            onChange(event.target.value)
+            setText(isoToDmy(event.target.value))
+          }}
+          className="pointer-events-none absolute bottom-0 right-0 h-px w-px opacity-0"
+        />
+      )}
     </div>
   )
 }
