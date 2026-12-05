@@ -5,7 +5,7 @@ import { ArrowTopRightOnSquareIcon, BanknotesIcon, BuildingStorefrontIcon, Calen
 import { AuthForm } from '../components/AuthForm'
 import { useAuth } from '../context/AuthContext'
 import { useSettings } from '../context/SettingsContext'
-import { LoadingRows } from './admin/ui'
+import { LoadingRows, ScrollEdgeButtons } from './admin/ui'
 import { AdminSearch } from './admin/AdminSearch'
 import type { SearchFocus } from './admin/AdminSearch'
 import type { AdminSearchGroup, AdminSearchItem } from '../types'
@@ -270,6 +270,7 @@ export function Admin() {
           </div>
         </div>
       </div>
+      <ScrollEdgeButtons />
     </div>
   )
 }

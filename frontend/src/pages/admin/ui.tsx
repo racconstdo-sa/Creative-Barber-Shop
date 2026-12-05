@@ -1,7 +1,7 @@
 // Componentes y utilidades compartidos por las pestañas del admin.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowPathIcon, CheckIcon, PhotoIcon } from '@heroicons/react/24/outline'
+import { ArrowDownIcon, ArrowPathIcon, ArrowUpIcon, CheckIcon, ChevronDownIcon, PhotoIcon } from '@heroicons/react/24/outline'
 import { useToast } from '../../context/ToastContext'
 import { api, ApiError } from '../../lib/api'
 import { formatLongDate } from '../../lib/format'
@@ -328,6 +328,192 @@ export function LoadingRows() {
 
 export function EmptyState({ text }: { text: string }) {
   return <p className="border border-bone/10 p-6 text-sm text-bone/45">{text}</p>
+}
+
+/* ------------------------------------------------------------------ */
+/* Pestañas internas, secciones plegables y botones de scroll          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Pestaña interna que se recuerda por página (solo en este navegador). Si lo guardado ya no es
+ * una pestaña válida, o el navegador no deja leer el almacenamiento, arranca en la primera.
+ */
+export function useRememberedTab<K extends string>(storageKey: string, keys: readonly K[]): [K, (key: K) => void] {
+  const fullKey = `cbs.admin.${storageKey}`
+  const [value, setValue] = useState<K>(() => {
+    try {
+      const saved = localStorage.getItem(fullKey)
+      if (saved && (keys as readonly string[]).includes(saved)) return saved as K
+    } catch {
+      // Sin almacenamiento (modo privado, bloqueado): se usa la primera.
+    }
+    return keys[0]
+  })
+  const change = (key: K) => {
+    setValue(key)
+    try {
+      localStorage.setItem(fullKey, key)
+    } catch {
+      // No pasa nada: solo no se recuerda.
+    }
+  }
+  return [value, change]
+}
+
+/**
+ * Alto del encabezado fijo del sitio, para que lo que se pega al bajar quede justo debajo. Cambia
+ * según el ancho (en celular el logo ocupa dos renglones) y cuando hay aviso arriba.
+ */
+export function useHeaderHeight(): number {
+  const [height, setHeight] = useState(64)
+  useEffect(() => {
+    const header = document.querySelector('header')
+    if (!header) return
+    const update = () => setHeight(header.getBoundingClientRect().height)
+    update()
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null
+    observer?.observe(header)
+    window.addEventListener('resize', update)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', update)
+    }
+  }, [])
+  return height
+}
+
+export type SubTab<K extends string> = { key: K; label: string; dirty?: boolean; count?: number }
+
+/**
+ * Pestañas internas de una página del admin. Quedan pegadas arriba al bajar y, en celular, se
+ * desplazan de costado. `dirty` marca con un punto las que tienen cambios sin guardar.
+ */
+export function SubTabs<K extends string>({ tabs, value, onChange, label }: { tabs: SubTab<K>[]; value: K; onChange: (key: K) => void; label: string }) {
+  const listRef = useRef<HTMLDivElement>(null)
+  // Marca dónde empiezan las pestañas cuando no están pegadas (la tira en sí se mueve al pegarse).
+  const anchorRef = useRef<HTMLDivElement>(null)
+  const headerHeight = useHeaderHeight()
+
+  // Al cambiar de pestaña en celular, la elegida queda a la vista dentro de la tira.
+  useEffect(() => {
+    const list = listRef.current
+    const active = list?.querySelector<HTMLElement>('[aria-selected="true"]')
+    if (list && active) list.scrollLeft = active.offsetLeft - (list.clientWidth - active.clientWidth) / 2
+  }, [value])
+
+  const select = (key: K) => {
+    onChange(key)
+    // Si ya se había bajado (la tira está pegada), el contenido nuevo se muestra desde el principio.
+    const anchor = anchorRef.current
+    if (anchor && anchor.getBoundingClientRect().top < headerHeight) {
+      window.scrollTo({ top: anchor.getBoundingClientRect().top + window.scrollY - headerHeight })
+    }
+  }
+
+  return (
+    <>
+    <div ref={anchorRef} />
+    <div className="sticky z-20 -mx-1 bg-ink/95 px-1 py-2 backdrop-blur" style={{ top: headerHeight }}>
+      <div ref={listRef} role="tablist" aria-label={label} className="no-scrollbar flex gap-1 overflow-x-auto border-b border-bone/15">
+        {tabs.map((tab) => {
+          const active = tab.key === value
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => select(tab.key)}
+              className={`relative -mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] transition-colors ${
+                active ? 'border-brass text-brass' : 'border-transparent text-bone/45 hover:text-bone'
+              }`}
+            >
+              {tab.label}
+              {tab.count !== undefined && <span className={active ? 'text-brass/70' : 'text-bone/30'}>{tab.count}</span>}
+              {tab.dirty && <span className="h-1.5 w-1.5 rounded-full bg-brass" aria-label="con cambios sin guardar" />}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+    </>
+  )
+}
+
+/** Sección que se abre y se cierra, para formularios con muchos grupos. */
+export function Collapsible({ title, hint, defaultOpen = false, children }: { title: string; hint?: string; defaultOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen)
+  return (
+    <div className="border border-bone/15">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-3 p-4 text-left transition-colors hover:bg-bone/[0.03]"
+      >
+        <span>
+          <span className="block font-mono text-[9px] uppercase tracking-[0.16em] text-brass">{title}</span>
+          {hint && <span className="mt-1 block text-[11px] text-bone/35">{hint}</span>}
+        </span>
+        <ChevronDownIcon className={`h-4 w-4 shrink-0 text-bone/40 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && <div className="space-y-4 border-t border-bone/10 p-4">{children}</div>}
+    </div>
+  )
+}
+
+/**
+ * Botones flotantes de "ir arriba" e "ir abajo". Solo aparecen cuando la página mide más de dos
+ * pantallas, y cada uno se esconde cuando ya se está en ese extremo.
+ */
+export function ScrollEdgeButtons() {
+  const [state, setState] = useState({ long: false, top: true, bottom: false })
+
+  useEffect(() => {
+    const update = () => {
+      const el = document.documentElement
+      const long = el.scrollHeight > window.innerHeight * 2
+      const top = window.scrollY < 300
+      const bottom = window.scrollY + window.innerHeight >= el.scrollHeight - 300
+      setState((s) => (s.long === long && s.top === top && s.bottom === bottom ? s : { long, top, bottom }))
+    }
+    update()
+    window.addEventListener('scroll', update, { passive: true })
+    window.addEventListener('resize', update)
+    // El alto cambia sin scroll (pestañas, listas que cargan): se revisa también cuando cambia el contenido.
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null
+    observer?.observe(document.body)
+    return () => {
+      window.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+      observer?.disconnect()
+    }
+  }, [])
+
+  if (!state.long) return null
+  const button = 'flex h-10 w-10 items-center justify-center border border-bone/25 bg-ink/90 text-bone/70 shadow-lg backdrop-blur transition-colors hover:border-brass hover:text-brass'
+
+  return (
+    // Más arriba que las barras de "Guardar" pegadas al pie (bottom-4 y ~70 px de alto).
+    <div className="fixed bottom-28 right-4 z-30 flex flex-col gap-2 sm:right-6">
+      {!state.top && (
+        <button type="button" aria-label="Ir arriba" title="Ir arriba" className={button} onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
+          <ArrowUpIcon className="h-4 w-4" />
+        </button>
+      )}
+      {!state.bottom && (
+        <button
+          type="button"
+          aria-label="Ir abajo"
+          title="Ir abajo"
+          className={button}
+          onClick={() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' })}
+        >
+          <ArrowDownIcon className="h-4 w-4" />
+        </button>
+      )}
+    </div>
+  )
 }
 
 /* ------------------------------------------------------------------ */
