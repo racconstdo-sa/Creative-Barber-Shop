@@ -1,21 +1,12 @@
 // Admin · NotificationsTab. Separado de pages/Admin.tsx; los componentes compartidos están en ./ui.
 import { useCallback, useEffect, useState } from 'react'
+import { MagnifyingGlassIcon } from '@heroicons/react/24/outline'
 import { useToast } from '../../context/ToastContext'
 import { api, ApiError } from '../../lib/api'
 import type { AdminNotificationLog, WhatsAppStatus } from '../../types'
-import { Card, EmptyState, Field, LoadingRows, SectionHeader } from './ui'
+import { Card, EmptyState, LoadMore, LoadingRows, ScrollBox, SectionHeader, SubTabs, usePagedList, useRememberedTab } from './ui'
 import { formatDateTimeFull } from '../../lib/format'
 import { MessageTemplatesCard } from './MessageTemplatesCard'
-import { NotificationRulesCard } from './NotificationRulesCard'
-
-type Section = 'log' | 'rules' | 'messages' | 'whatsapp'
-
-const sections: { key: Section; label: string }[] = [
-  { key: 'log', label: 'Registro' },
-  { key: 'rules', label: 'Reglas' },
-  { key: 'messages', label: 'Mensajes' },
-  { key: 'whatsapp', label: 'WhatsApp' },
-]
 
 const waLabels: Record<string, string> = {
   connected: 'Conectado',
@@ -64,7 +55,7 @@ function WhatsAppCard() {
     }
   }
 
-  if (hidden) return null
+  if (hidden) return <EmptyState text="Tu usuario no tiene permiso para configurar WhatsApp." />
 
   const tone = wa?.status === 'connected' ? 'bg-emerald-400' : wa?.status === 'qr_pending' || wa?.status === 'starting' ? 'bg-amber-300' : 'bg-red-400'
 
@@ -120,68 +111,61 @@ function WhatsAppCard() {
   )
 }
 
-/** canConfigure: puede tocar reglas, mensajes y WhatsApp (permiso settings.manage). */
-export function NotificationsTab({ canConfigure = false }: { canConfigure?: boolean }) {
-  const [section, setSection] = useState<Section>('log')
-  const [focusTemplate, setFocusTemplate] = useState<string | null>(null)
-  const visible = canConfigure ? sections : sections.filter((s) => s.key === 'log')
+const notificationSections = [
+  { key: 'log', label: 'Registro' },
+  { key: 'whatsapp', label: 'WhatsApp' },
+  { key: 'templates', label: 'Mensajes' },
+] as const
+type NotificationSection = (typeof notificationSections)[number]['key']
+const notificationSectionKeys = notificationSections.map((t) => t.key)
 
-  return (
-    <div className="space-y-5">
-      <SectionHeader title="Notificaciones" description="Avisos a clientes, al equipo y a los barberos por WhatsApp o correo." />
-      {visible.length > 1 && (
-        <div role="tablist" aria-label="Secciones de notificaciones" className="flex flex-wrap gap-1 border-b border-bone/10">
-          {visible.map((s) => (
-            <button
-              key={s.key}
-              type="button"
-              role="tab"
-              aria-selected={section === s.key}
-              onClick={() => { setSection(s.key); if (s.key !== 'messages') setFocusTemplate(null) }}
-              className={`-mb-px border-b-2 px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] transition-colors ${section === s.key ? 'border-brass text-bone' : 'border-transparent text-bone/45 hover:text-bone'}`}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-      )}
-      {section === 'log' && <NotificationLogCard />}
-      {section === 'rules' && <NotificationRulesCard onEditText={(key) => { setFocusTemplate(key); setSection('messages') }} />}
-      {section === 'messages' && <MessageTemplatesCard focusKey={focusTemplate} />}
-      {section === 'whatsapp' && <WhatsAppCard />}
-    </div>
-  )
-}
+const statusTone: Record<string, string> = { logged: 'text-bone/60', queued: 'text-amber-200', sent: 'text-emerald-300', failed: 'text-red-300', skipped: 'text-bone/40' }
+const statusLabels: Record<string, string> = { logged: 'Pendiente', queued: 'En cola', sent: 'Enviado', failed: 'Falló', skipped: 'Omitido' }
+// Filtros del registro; "Falló" y "Pendiente" primero porque son los que piden acción.
+const statusFilters = [
+  { key: '', label: 'Todos', count: 'all' },
+  { key: 'failed', label: 'Fallaron', count: 'failed' },
+  { key: 'logged', label: 'Pendientes', count: 'logged' },
+  { key: 'queued', label: 'En cola', count: 'queued' },
+  { key: 'sent', label: 'Enviados', count: 'sent' },
+] as const
 
-function NotificationLogCard() {
+export function NotificationsTab() {
   const { toast } = useToast()
-  const [items, setItems] = useState<AdminNotificationLog[]>([])
-  const [loading, setLoading] = useState(true)
+  const [section, setSection] = useRememberedTab<NotificationSection>('notifications', notificationSectionKeys)
+  const [search, setSearch] = useState('')
   const [q, setQ] = useState('')
+  const [status, setStatus] = useState('')
+  const [summary, setSummary] = useState<Record<string, number>>({})
   const [busy, setBusy] = useState<number | 'pending' | null>(null)
+  const [box, setBox] = useState<HTMLDivElement | null>(null)
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQ(search.trim()), 300)
+    return () => window.clearTimeout(timer)
+  }, [search])
+
+  const fetchPage = useCallback((page: number) => api.admin.notificationLogs({ q, status, page, per_page: 25 }), [q, status])
+  const list = usePagedList(fetchPage, (cause) => toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos cargar notificaciones.', 'error'))
+
+  useEffect(() => {
+    if (list.last) setSummary(list.last.summary)
+  }, [list.last])
+
+  const sendOne = async (n: AdminNotificationLog) => {
+    setBusy(n.id)
     try {
-      const res = await api.admin.notificationLogs({ q: q || undefined, per_page: 50 })
-      setItems(res.data)
-    } catch (cause) {
-      toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos cargar notificaciones.', 'error')
-    } finally {
-      setLoading(false)
-    }
-  }, [q, toast])
-
-  useEffect(() => { void load() }, [load])
-
-  const sendOne = async (id: number) => {
-    setBusy(id)
-    try {
-      const res = await api.admin.sendNotification(id)
-      setItems((prev) => prev.map((n) => n.id === id ? res.data : n))
+      const res = await api.admin.sendNotification(n.id)
+      list.setItems((prev) => prev.map((x) => (x.id === n.id ? res.data : x)))
+      if (res.data.status !== n.status) {
+        setSummary((s) => ({ ...s, [n.status]: Math.max(0, (s[n.status] ?? 0) - 1), [res.data.status]: (s[res.data.status] ?? 0) + 1 }))
+      }
       toast(res.message)
-    } catch (cause) { toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos enviar.', 'error') }
-    finally { setBusy(null) }
+    } catch (cause) {
+      toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos enviar.', 'error')
+    } finally {
+      setBusy(null)
+    }
   }
 
   const sendPending = async () => {
@@ -189,46 +173,111 @@ function NotificationLogCard() {
     try {
       const res = await api.admin.sendPendingNotifications(25)
       toast(res.message)
-      await load()
-    } catch (cause) { toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos procesar pendientes.', 'error') }
-    finally { setBusy(null) }
+      await list.reload()
+    } catch (cause) {
+      toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos procesar pendientes.', 'error')
+    } finally {
+      setBusy(null)
+    }
   }
 
-  const statusTone: Record<string, string> = { logged: 'text-bone/60', queued: 'text-amber-200', sent: 'text-emerald-300', failed: 'text-red-300', skipped: 'text-bone/40' }
-  const statusLabel: Record<string, string> = { logged: 'Pendiente', queued: 'En cola', sent: 'Enviado', failed: 'Falló', skipped: 'Omitido' }
+  const actionable = (summary.failed ?? 0) + (summary.logged ?? 0)
 
   return (
-    <Card title="Registro" description="Todo lo que se avisó o se intentó avisar. Podés reintentar envíos fallidos o pendientes.">
-        <div className="mb-4 flex justify-end">
-          <button type="button" onClick={() => void sendPending()} disabled={busy === 'pending'} className="btn-brass disabled:opacity-40">{busy === 'pending' ? 'Procesando...' : 'Enviar pendientes'}</button>
-        </div>
-        <form onSubmit={(e) => { e.preventDefault(); void load() }} className="mb-4 flex gap-3">
-          <div className="flex-1"><Field label="Buscar" value={q} onChange={setQ} placeholder="Tipo, destinatario, asunto..." /></div>
-          <div className="flex items-end"><button type="submit" className="btn-brass">Buscar</button></div>
-        </form>
-        {loading ? <LoadingRows /> : items.length === 0 ? <EmptyState text="No hay notificaciones registradas." /> : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="border-b border-bone/10 text-left font-mono text-[9px] uppercase tracking-[0.14em] text-bone/40"><th className="py-2 pr-2">Fecha</th><th className="py-2 pr-2">Tipo</th><th className="py-2 pr-2">Destinatario</th><th className="py-2 pr-2">Estado</th><th className="py-2 pr-2">Detalle</th><th className="py-2">Acción</th></tr></thead>
-              <tbody>
-                {items.map((n) => (
-                  <tr key={n.id} className="border-b border-bone/5 align-top">
-                    <td className="py-3 pr-2 font-mono text-[10px] text-bone/45 whitespace-nowrap">{n.created_at ? formatDateTimeFull(n.created_at) : '—'}</td>
-                    <td className="py-3 pr-2"><p className="font-medium">{n.type}</p><p className="font-mono text-[10px] text-bone/35">{n.channel}</p></td>
-                    <td className="py-3 pr-2 text-bone/60 text-xs break-all">{n.recipient || '—'}</td>
-                    <td className={`py-3 pr-2 font-mono text-[10px] uppercase tracking-[0.12em] ${statusTone[n.status] || 'text-bone/60'}`}>
-                      {statusLabel[n.status] ?? n.status}
-                      {typeof n.meta?.error === 'string' && n.status === 'failed' && <p className="mt-1 normal-case tracking-normal text-red-300/70">{n.meta.error}</p>}
-                      {typeof n.meta?.wa_link === 'string' && n.status !== 'sent' && <a href={n.meta.wa_link} target="_blank" rel="noreferrer" className="mt-1 block normal-case tracking-normal text-brass underline">Mandar a mano</a>}
-                    </td>
-                    <td className="py-3 pr-2 text-xs text-bone/55"><p className="text-bone/75">{n.subject || '—'}</p><p className="mt-0.5 line-clamp-2">{n.body || ''}</p></td>
-                    <td className="py-3">{!['sent', 'queued'].includes(n.status) && <button type="button" disabled={busy === n.id} onClick={() => void sendOne(n.id)} className="border border-bone/20 px-2 py-1 font-mono text-[9px] uppercase tracking-[0.12em] text-bone/60 hover:border-bone disabled:opacity-40">{busy === n.id ? '...' : 'Enviar'}</button>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+    <div className="space-y-5">
+      <SectionHeader
+        title="Notificaciones"
+        description="Avisos a clientes y barberos por WhatsApp o correo."
+        action={
+          section === 'log' && (
+            <button type="button" onClick={() => void sendPending()} disabled={busy === 'pending'} className="btn-brass disabled:opacity-40">
+              {busy === 'pending' ? 'Procesando…' : 'Enviar pendientes'}
+            </button>
+          )
+        }
+      />
+
+      <SubTabs
+        label="Secciones de notificaciones"
+        value={section}
+        onChange={setSection}
+        tabs={notificationSections.map((t) => ({ key: t.key, label: t.label, alert: t.key === 'log' && (summary.failed ?? 0) > 0 }))}
+      />
+
+      {section === 'whatsapp' && <WhatsAppCard />}
+      {section === 'templates' && <MessageTemplatesCard />}
+
+      {section === 'log' && (
+        <>
+          <p className="text-xs text-bone/45">
+            Eventos de citas, pedidos y recordatorios. Podés reintentar envíos fallidos o pendientes.
+            {actionable > 0 && <span className="text-bone/70"> Hay {actionable} sin enviar.</span>}
+          </p>
+
+          <label className="relative block">
+            <span className="sr-only">Buscar notificación</span>
+            <MagnifyingGlassIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-bone/35" />
+            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por tipo, destinatario o asunto" className="field-light pl-9" />
+          </label>
+
+          <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1" role="group" aria-label="Filtrar por estado">
+            {statusFilters.map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                aria-pressed={status === f.key}
+                onClick={() => setStatus(f.key)}
+                className={`shrink-0 border px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] transition-colors ${
+                  status === f.key ? 'border-brass bg-brass/10 text-brass' : 'border-bone/15 text-bone/50 hover:border-bone/40 hover:text-bone'
+                }`}
+              >
+                {f.label} <span className="opacity-60">{summary[f.count] ?? 0}</span>
+              </button>
+            ))}
           </div>
-        )}
-    </Card>
+
+          {list.loading ? (
+            <LoadingRows />
+          ) : list.items.length === 0 ? (
+            <EmptyState text={q || status ? 'No hay notificaciones con ese filtro.' : 'No hay notificaciones registradas.'} />
+          ) : (
+            <ScrollBox ref={setBox} label="Registro de notificaciones">
+              <ul className="divide-y divide-bone/10">
+                {list.items.map((n) => (
+                  <li key={n.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="text-sm font-medium">{n.type}</span>
+                        <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-bone/35">{n.channel}</span>
+                        <span className={`font-mono text-[9px] uppercase tracking-[0.12em] ${statusTone[n.status] || 'text-bone/60'}`}>{statusLabels[n.status] ?? n.status}</span>
+                      </p>
+                      <p className="mt-0.5 break-all font-mono text-[10px] text-bone/40">
+                        {n.recipient || '—'} · {n.created_at ? formatDateTimeFull(n.created_at) : '—'}
+                      </p>
+                      <p className="mt-1 text-xs text-bone/70">{n.subject || '—'}</p>
+                      {n.body && <p className="mt-0.5 line-clamp-2 text-xs text-bone/45">{n.body}</p>}
+                      {typeof n.meta?.error === 'string' && n.status === 'failed' && <p className="mt-1 text-xs text-red-300/80">{n.meta.error}</p>}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-3">
+                      {typeof n.meta?.wa_link === 'string' && n.status !== 'sent' && (
+                        <a href={n.meta.wa_link} target="_blank" rel="noreferrer" className="font-mono text-[9px] uppercase tracking-[0.12em] text-brass underline">
+                          Mandar a mano
+                        </a>
+                      )}
+                      {!['sent', 'queued'].includes(n.status) && (
+                        <button type="button" disabled={busy === n.id} onClick={() => void sendOne(n)} className="border border-bone/20 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-bone/60 hover:border-bone disabled:opacity-40">
+                          {busy === n.id ? 'Enviando…' : n.status === 'failed' ? 'Reintentar' : 'Enviar'}
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <LoadMore hasMore={list.hasMore} loading={list.loadingMore} onLoad={() => void list.loadMore()} root={box} total={list.total} shown={list.items.length} />
+            </ScrollBox>
+          )}
+        </>
+      )}
+    </div>
   )
 }

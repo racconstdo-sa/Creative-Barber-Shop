@@ -1,5 +1,6 @@
 import type {
   AdminSearchGroup,
+  PageMeta,
   BarberClientLookup,
   RedemptionFilters,
   RedemptionsPage,
@@ -507,10 +508,8 @@ export const api = {
     archiveReward: (id: number) =>
       request<{ message: string }>(`/admin/rewards/${id}`, { method: 'DELETE' }),
 
-    orders: (status?: string) =>
-      request<{ data: AdminOrder[]; summary: Record<string, number> }>(
-        `/admin/orders${status ? `?status=${status}` : ''}`,
-      ),
+    orders: (params: { status?: string; q?: string; page?: number; per_page?: number } = {}) =>
+      request<{ data: AdminOrder[]; meta: PageMeta; summary: Record<string, number> }>(`/admin/orders${listQuery(params)}`),
     updateOrderStatus: (id: number, status: string, paymentMethod?: CashMethod, paymentReference?: string) =>
       request<{ message: string; order: AdminOrder }>(`/admin/orders/${id}/status`, {
         method: 'PATCH',
@@ -523,10 +522,14 @@ export const api = {
 
     dashboard: () => request<AdminDashboard>('/admin/dashboard'),
 
-    reviews: (status: 'all' | 'published' | 'unpublished' = 'all') =>
-      request<{ data: AdminReview[]; by_barber: { barber_id: number; barber_name: string; avg_rating: number; total: number }[]; pending_requests: number }>(
-        `/admin/reviews?status=${status}`,
-      ),
+    reviews: (params: { status?: 'all' | 'published' | 'unpublished'; barber_id?: number; page?: number; per_page?: number } = {}) =>
+      request<{
+        data: AdminReview[]
+        meta: PageMeta
+        summary: { all: number; published: number; unpublished: number }
+        by_barber: { barber_id: number; barber_name: string; avg_rating: number; total: number }[]
+        pending_requests: number
+      }>(`/admin/reviews${listQuery(params)}`),
     updateReview: (id: number, isPublished: boolean) =>
       request<{ message: string; review: AdminReview }>(`/admin/reviews/${id}`, { method: 'PATCH', body: json({ is_published: isPublished }) }),
 
@@ -651,24 +654,16 @@ export const api = {
     },
     search: (q: string, signal?: AbortSignal) =>
       request<{ query: string; groups: AdminSearchGroup[] }>(`/admin/search?q=${encodeURIComponent(q)}`, { signal }),
-    users: (params?: { q?: string; role?: string }) => {
-      const search = new URLSearchParams()
-      if (params) for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && String(v) !== '') search.set(k, String(v))
-      const qs = search.toString()
-      return request<{ data: AdminUser[] }>(`/admin/users${qs ? `?${qs}` : ''}`)
-    },
+    users: (params: { q?: string; role?: string; page?: number; per_page?: number } = {}) =>
+      request<{ data: AdminUser[]; meta: PageMeta; summary: Record<string, number> }>(`/admin/users${listQuery(params)}`),
     updateUser: (id: number, payload: { role: string }) => request<{ message: string; user: AdminUser }>(`/admin/users/${id}`, { method: 'PUT', body: json(payload) }),
     updateUserBarber: (id: number, barberId: number | null) =>
       request<{ message: string; user: AdminUser }>(`/admin/users/${id}/barber`, { method: 'PUT', body: json({ barber_id: barberId }) }),
     permissions: () => request<AdminPermissionsPayload>('/admin/permissions'),
     updateRolePermissions: (payload: { role: string; permissions: string[] }) => request<{ message: string }>('/admin/permissions/roles', { method: 'PUT', body: json(payload) }),
     updateUserOverrides: (id: number, overrides: { permission: string; allowed: boolean }[]) => request<{ message: string; user: AdminUser }>(`/admin/users/${id}/overrides`, { method: 'PUT', body: json({ overrides }) }),
-    notificationLogs: (params?: { q?: string; type?: string; status?: string; page?: number; per_page?: number }) => {
-      const search = new URLSearchParams()
-      if (params) for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && String(v) !== '') search.set(k, String(v))
-      const qs = search.toString()
-      return request<{ data: AdminNotificationLog[]; meta: { current_page: number; last_page: number; per_page: number; total: number } }>(`/admin/notification-logs${qs ? `?${qs}` : ''}`)
-    },
+    notificationLogs: (params: { q?: string; type?: string; status?: string; page?: number; per_page?: number } = {}) =>
+      request<{ data: AdminNotificationLog[]; meta: PageMeta; summary: Record<string, number> }>(`/admin/notification-logs${listQuery(params)}`),
     sendNotification: (id: number) => request<{ message: string; data: AdminNotificationLog }>(`/admin/notification-logs/${id}/send`, { method: 'POST' }),
     whatsappStatus: () => request<{ data: WhatsAppStatus }>('/admin/whatsapp'),
     whatsappLogout: () => request<{ message: string; data: WhatsAppStatus }>('/admin/whatsapp/logout', { method: 'POST' }),

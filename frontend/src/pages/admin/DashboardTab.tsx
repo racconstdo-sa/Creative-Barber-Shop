@@ -5,7 +5,7 @@ import { useToast } from '../../context/ToastContext'
 import { api, ApiError } from '../../lib/api'
 import { formatDate, formatMoney, statusLabel } from '../../lib/format'
 import type { AdminDashboard } from '../../types'
-import { Card, EmptyState, LoadingRows, SectionHeader, Tag, formatLongDateSafe } from './ui'
+import { Card, EmptyState, LoadingRows, ScrollBox, SectionHeader, Tag, formatLongDateSafe } from './ui'
 
 export function DashboardTab({ onEditProduct }: { onEditProduct?: (productId: number) => void } = {}) {
   const { toast } = useToast()
@@ -54,12 +54,13 @@ export function DashboardTab({ onEditProduct }: { onEditProduct?: (productId: nu
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {/* 2 por fila en celular (antes una cifra por renglón: 6 renglones antes de ver una alerta). */}
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
         {todayCards.map((card) => (
-          <div key={card.label} className="border border-bone/15 bg-white/[0.02] p-4">
+          <div key={card.label} className="border border-bone/15 bg-white/[0.02] p-3 sm:p-4">
             <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-bone/40">{card.label}</p>
-            <p className="mt-2 font-display text-2xl font-extrabold">{card.value}</p>
-            <p className="mt-1 text-xs text-bone/45">{card.sub}</p>
+            <p className="mt-1.5 font-display text-xl font-extrabold sm:text-2xl">{card.value}</p>
+            <p className="mt-1 text-[11px] leading-snug text-bone/45">{card.sub}</p>
           </div>
         ))}
       </div>
@@ -74,23 +75,23 @@ export function DashboardTab({ onEditProduct }: { onEditProduct?: (productId: nu
               {data.alerts.low_stock.length === 0 ? (
                 <p className="mt-2 text-sm text-bone/45">Sin alertas de inventario.</p>
               ) : (
-                <div className="mt-2 space-y-2">
+                <ScrollBox size="sm" label="Productos con stock bajo" className="mt-2 divide-y divide-bone/10">
                   {data.alerts.low_stock.map((product) => (
-                    <div key={product.id} className="flex items-center justify-between border border-bone/10 p-2.5 text-sm">
+                    <div key={product.id} className="flex items-center justify-between p-2.5 text-sm">
                       <span>{product.name}</span>
                       <span className={`font-mono text-[10px] uppercase ${product.stock === 0 ? 'text-red-300' : 'text-brass'}`}>
                         Stock {product.stock}
                       </span>
                     </div>
                   ))}
-                </div>
+                </ScrollBox>
               )}
             </div>
 
             {(data.alerts.price_alerts?.length ?? 0) > 0 && (
               <div>
                 <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-red-300">Precio de venta por debajo del costo</p>
-                <div className="mt-2 space-y-2">
+                <div className="mt-2 max-h-72 space-y-2 overflow-y-auto overscroll-contain">
                   {data.alerts.price_alerts!.map((product) => (
                     <div key={product.id} className="flex flex-wrap items-center justify-between gap-2 border border-red-400/30 bg-red-500/[0.05] p-2.5 text-sm">
                       <span>
@@ -119,9 +120,9 @@ export function DashboardTab({ onEditProduct }: { onEditProduct?: (productId: nu
               {data.alerts.pending_orders.length === 0 ? (
                 <p className="mt-2 text-sm text-bone/45">No hay pedidos por atender.</p>
               ) : (
-                <div className="mt-2 space-y-2">
+                <ScrollBox size="sm" label="Pedidos por atender" className="mt-2 divide-y divide-bone/10">
                   {data.alerts.pending_orders.map((order) => (
-                    <div key={order.code} className="flex items-center justify-between border border-bone/10 p-2.5 text-sm">
+                    <div key={order.code} className="flex items-center justify-between gap-3 p-2.5 text-sm">
                       <span>
                         <span className="font-mono text-[10px] text-bone/40">{order.code}</span> {order.customer_name}
                       </span>
@@ -130,7 +131,7 @@ export function DashboardTab({ onEditProduct }: { onEditProduct?: (productId: nu
                       </span>
                     </div>
                   ))}
-                </div>
+                </ScrollBox>
               )}
             </div>
 
@@ -151,9 +152,9 @@ export function DashboardTab({ onEditProduct }: { onEditProduct?: (productId: nu
             {data.today.upcoming.length === 0 ? (
               <EmptyState text="No hay citas próximas para hoy." />
             ) : (
-              <div className="space-y-2">
+              <ScrollBox size="sm" label="Próximas citas de hoy" className="divide-y divide-bone/10">
                 {data.today.upcoming.map((appt) => (
-                  <div key={appt.id} className="flex flex-wrap items-center justify-between gap-2 border border-bone/10 p-2.5">
+                  <div key={appt.id} className="flex flex-wrap items-center justify-between gap-2 p-2.5">
                     <div className="min-w-0">
                       <p className="text-sm font-medium">
                         <span className="font-mono text-[10px] text-bone/40">{appt.start_time}</span> {appt.customer_name}
@@ -165,7 +166,7 @@ export function DashboardTab({ onEditProduct }: { onEditProduct?: (productId: nu
                     <Tag tone={appt.status === 'confirmed' ? 'brass' : 'muted'}>{statusLabel[appt.status] ?? appt.status}</Tag>
                   </div>
                 ))}
-              </div>
+              </ScrollBox>
             )}
           </Card>
 
@@ -173,9 +174,9 @@ export function DashboardTab({ onEditProduct }: { onEditProduct?: (productId: nu
             {data.today.recent_checkins.length === 0 ? (
               <EmptyState text="Aún no hay check-ins hoy." />
             ) : (
-              <div className="space-y-2">
+              <ScrollBox size="sm" label="Check-ins recientes" className="divide-y divide-bone/10">
                 {data.today.recent_checkins.map((appt) => (
-                  <div key={appt.id} className="flex flex-wrap items-center justify-between gap-2 border border-bone/10 p-2.5">
+                  <div key={appt.id} className="flex flex-wrap items-center justify-between gap-2 p-2.5">
                     <div>
                       <p className="text-sm font-medium">{appt.customer_name}</p>
                       <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-bone/35">
@@ -185,7 +186,7 @@ export function DashboardTab({ onEditProduct }: { onEditProduct?: (productId: nu
                     <span className="font-mono text-[10px] uppercase text-brass">+{appt.points_awarded} pts</span>
                   </div>
                 ))}
-              </div>
+              </ScrollBox>
             )}
           </Card>
         </div>
