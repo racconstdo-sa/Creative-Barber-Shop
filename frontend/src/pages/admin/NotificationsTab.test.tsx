@@ -48,10 +48,19 @@ describe('Admin › Notificaciones', () => {
     expect(screen.getByRole('button', { name: /Fallaron\s*2/ })).toBeInTheDocument()
   })
 
-  it('WhatsApp y Mensajes van en sus pestañas y avisan si no hay permiso', async () => {
+  it('sin permiso de configuración solo está el registro', async () => {
+    vi.spyOn(api.admin, 'notificationLogs').mockResolvedValue(page([]) as never)
+    renderApp(<NotificationsTab />, '/admin')
+
+    expect(await screen.findByRole('tab', { name: /Registro/ })).toBeInTheDocument()
+    for (const name of ['Reglas', 'Mensajes', 'WhatsApp']) expect(screen.queryByRole('tab', { name })).not.toBeInTheDocument()
+  })
+
+  it('WhatsApp y Mensajes van en sus pestañas y avisan si el servidor niega el permiso', async () => {
+    localStorage.clear()
     vi.spyOn(api.admin, 'notificationLogs').mockResolvedValue(page([]) as never)
     vi.spyOn(api.admin, 'whatsappStatus').mockRejectedValue(new ApiError('Prohibido', 403))
-    renderApp(<NotificationsTab />, '/admin')
+    renderApp(<NotificationsTab canConfigure />, '/admin')
 
     await userEvent.click(screen.getByRole('tab', { name: 'WhatsApp' }))
     expect(await screen.findByText('Tu usuario no tiene permiso para configurar WhatsApp.')).toBeInTheDocument()

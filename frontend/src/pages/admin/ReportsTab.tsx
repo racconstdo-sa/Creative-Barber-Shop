@@ -62,6 +62,8 @@ export function ReportsTab() {
   const initial = presets()[2]
   const [from, setFrom] = useState(initial.from)
   const [to, setTo] = useState(initial.to)
+  // Botón elegido: dos atajos pueden dar el mismo rango (el día 7, «7 días» = «Este mes»).
+  const [chosen, setChosen] = useState<string>(initial.key)
   const [data, setData] = useState<AdminReportSummary | null>(null)
   const [commissions, setCommissions] = useState<CommissionsReport | null>(null)
   const [loading, setLoading] = useState(true)
@@ -90,7 +92,8 @@ export function ReportsTab() {
 
   const available = reportSections.filter((t) => (t.key !== 'commissions' || commissions) && (t.key !== 'inventory' || data?.inventory))
   const active = available.some((t) => t.key === section) ? section : (available.find((t) => t.key !== 'commissions')?.key ?? 'barbers')
-  const preset = presets().find((p) => p.from === from && p.to === to)?.key
+  const matching = presets().filter((p) => p.from === from && p.to === to)
+  const preset = (matching.find((p) => p.key === chosen) ?? matching[0])?.key
 
   const exportCsv = (kind: 'appointments' | 'orders') =>
     void (kind === 'appointments' ? api.admin.exportAppointments({ date_from: from, date_to: to }) : api.admin.exportOrders({ date_from: from, date_to: to }))
@@ -116,7 +119,7 @@ export function ReportsTab() {
               key={p.key}
               type="button"
               aria-pressed={preset === p.key}
-              onClick={() => { setFrom(p.from); setTo(p.to) }}
+              onClick={() => { setFrom(p.from); setTo(p.to); setChosen(p.key) }}
               className={`shrink-0 border px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] transition-colors ${preset === p.key ? 'border-brass bg-brass/10 text-brass' : 'border-bone/15 text-bone/50 hover:border-bone/40 hover:text-bone'}`}
             >
               {p.label}

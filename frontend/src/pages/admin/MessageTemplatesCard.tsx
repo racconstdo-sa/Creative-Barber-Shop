@@ -61,7 +61,8 @@ export function MessageTemplatesCard({ focusKey }: { focusKey?: string | null } 
   const [hidden, setHidden] = useState(false)
   const [draft, setDraft] = useState<Draft>({})
   const [cover, setCover] = useState<string | null>(null)
-  const [open, setOpen] = useState<string | null>(focusKey ?? 'appointment.created')
+  // Todas arrancan cerradas (con una abierta la lista ocupaba varias pantallas), salvo la pedida desde Reglas.
+  const [open, setOpen] = useState<string | null>(focusKey ?? null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)

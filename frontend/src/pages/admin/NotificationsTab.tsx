@@ -7,6 +7,7 @@ import type { AdminNotificationLog, WhatsAppStatus } from '../../types'
 import { Card, EmptyState, LoadMore, LoadingRows, ScrollBox, SectionHeader, SubTabs, usePagedList, useRememberedTab } from './ui'
 import { formatDateTimeFull } from '../../lib/format'
 import { MessageTemplatesCard } from './MessageTemplatesCard'
+import { NotificationRulesCard } from './NotificationRulesCard'
 
 const waLabels: Record<string, string> = {
   connected: 'Conectado',
@@ -113,11 +114,14 @@ function WhatsAppCard() {
 
 const notificationSections = [
   { key: 'log', label: 'Registro' },
-  { key: 'whatsapp', label: 'WhatsApp' },
+  { key: 'rules', label: 'Reglas' },
   { key: 'templates', label: 'Mensajes' },
+  { key: 'whatsapp', label: 'WhatsApp' },
 ] as const
 type NotificationSection = (typeof notificationSections)[number]['key']
-const notificationSectionKeys = notificationSections.map((t) => t.key)
+const allSectionKeys = notificationSections.map((t) => t.key)
+// Sin permiso de configuración solo se ve el registro.
+const logOnlyKeys: NotificationSection[] = ['log']
 
 const statusTone: Record<string, string> = { logged: 'text-bone/60', queued: 'text-amber-200', sent: 'text-emerald-300', failed: 'text-red-300', skipped: 'text-bone/40' }
 const statusLabels: Record<string, string> = { logged: 'Pendiente', queued: 'En cola', sent: 'Enviado', failed: 'Falló', skipped: 'Omitido' }
@@ -130,9 +134,14 @@ const statusFilters = [
   { key: 'sent', label: 'Enviados', count: 'sent' },
 ] as const
 
-export function NotificationsTab() {
+/** canConfigure: puede tocar reglas, mensajes y WhatsApp (permiso settings.manage). */
+export function NotificationsTab({ canConfigure = false }: { canConfigure?: boolean }) {
   const { toast } = useToast()
-  const [section, setSection] = useRememberedTab<NotificationSection>('notifications', notificationSectionKeys)
+  const sectionKeys = canConfigure ? allSectionKeys : logOnlyKeys
+  const [section, setSection] = useRememberedTab<NotificationSection>('notifications', sectionKeys)
+  const [focusTemplate, setFocusTemplate] = useState<string | null>(null)
+  // Por si quedó recordada una sección que ya no corresponde (p. ej. cambió el permiso).
+  const active: NotificationSection = sectionKeys.includes(section) ? section : 'log'
   const [search, setSearch] = useState('')
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('')
@@ -187,9 +196,9 @@ export function NotificationsTab() {
     <div className="space-y-5">
       <SectionHeader
         title="Notificaciones"
-        description="Avisos a clientes y barberos por WhatsApp o correo."
+        description="Avisos a clientes, al equipo y a los barberos por WhatsApp o correo."
         action={
-          section === 'log' && (
+          active === 'log' && (
             <button type="button" onClick={() => void sendPending()} disabled={busy === 'pending'} className="btn-brass disabled:opacity-40">
               {busy === 'pending' ? 'Procesando…' : 'Enviar pendientes'}
             </button>
@@ -199,15 +208,16 @@ export function NotificationsTab() {
 
       <SubTabs
         label="Secciones de notificaciones"
-        value={section}
-        onChange={setSection}
-        tabs={notificationSections.map((t) => ({ key: t.key, label: t.label, alert: t.key === 'log' && (summary.failed ?? 0) > 0 }))}
+        value={active}
+        onChange={(next) => { setSection(next); if (next !== 'templates') setFocusTemplate(null) }}
+        tabs={notificationSections.filter((t) => sectionKeys.includes(t.key)).map((t) => ({ key: t.key, label: t.label, alert: t.key === 'log' && (summary.failed ?? 0) > 0 }))}
       />
 
-      {section === 'whatsapp' && <WhatsAppCard />}
-      {section === 'templates' && <MessageTemplatesCard />}
+      {active === 'rules' && <NotificationRulesCard onEditText={(key) => { setFocusTemplate(key); setSection('templates') }} />}
+      {active === 'whatsapp' && <WhatsAppCard />}
+      {active === 'templates' && <MessageTemplatesCard focusKey={focusTemplate} />}
 
-      {section === 'log' && (
+      {active === 'log' && (
         <>
           <p className="text-xs text-bone/45">
             Eventos de citas, pedidos y recordatorios. Podés reintentar envíos fallidos o pendientes.

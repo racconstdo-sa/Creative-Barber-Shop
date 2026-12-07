@@ -21,13 +21,14 @@ const settings: NotificationRuleSettings = {
 
 beforeEach(() => {
   vi.restoreAllMocks()
-  vi.spyOn(api.admin, 'notificationLogs').mockResolvedValue({ data: [], meta: { current_page: 1, last_page: 1, per_page: 50, total: 0 } })
+  localStorage.clear()
+  vi.spyOn(api.admin, 'notificationLogs').mockResolvedValue({ data: [], meta: { current_page: 1, last_page: 1, per_page: 25, total: 0 }, summary: {} })
 })
 
 describe('reglas de notificaciones', () => {
   it('sin permiso de configuración solo se ve el registro', async () => {
     renderApp(<NotificationsTab />)
-    expect(await screen.findByText('Registro')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Enviar pendientes' })).toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Reglas' })).not.toBeInTheDocument()
   })
 
