@@ -7,7 +7,7 @@ import { useToast } from '../../context/ToastContext'
 import { defaultHomeButtons, defaultPalette, normalizeHome, normalizePages, normalizePalette, palettePresets } from '../../data/site'
 import { api, ApiError } from '../../lib/api'
 import type { CustomerRules, HomeButtonKey, SiteHours, SiteHoursList, SitePalette, SiteHome, SitePageKey, SitePages, SiteTextPair, SiteSettings } from '../../types'
-import { Card, Field, IconButton, ImageField, TextArea, Toggle, clampInt } from './ui'
+import { Card, Collapsible, Field, IconButton, ImageField, SubTabs, TextArea, Toggle, clampInt, useRememberedTab } from './ui'
 import { phoneTel } from '../../lib/phone'
 
 export const defaultCustomerRules: CustomerRules = { no_show_limit: 3, no_show_window_days: 180, comeback_days: 28, review_request_hours: 2, birthday_points: 0 }
@@ -36,11 +36,11 @@ export function HomeContentCard({ home, onChange }: { home: SiteHome; onChange: 
   const area = (key: keyof SiteHome, label: string, rows = 2) => (
     <TextArea label={label} value={String(home[key] ?? '')} onChange={(value) => set({ [key]: value } as Partial<SiteHome>)} rows={rows} />
   )
+  // Cada bloque del inicio se abre por separado; arranca abierta solo la portada.
   const group = (title: string, children: ReactNode) => (
-    <div className="border border-bone/15 p-4">
-      <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-brass">{title}</p>
-      <div className="mt-4 space-y-4">{children}</div>
-    </div>
+    <Collapsible title={title} defaultOpen={title === 'Portada'}>
+      {children}
+    </Collapsible>
   )
 
   return (
@@ -209,13 +209,12 @@ export function PagesContentCard({ pages, onChange }: { pages: SitePages; onChan
       title="Páginas"
       description="Encabezado (foto y textos) de cada página interna, más los textos de contacto, tienda, galería y reserva. Mismos tokens que la página principal. Lo vacío no se muestra."
     >
-      <div className="space-y-5">
+      <div className="space-y-3">
         {(Object.keys(pageLabels) as SitePageKey[]).map((key) => {
           const hero = pages.heroes[key]
           return (
-            <div key={key} className="border border-bone/15 p-4">
-              <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-brass">{pageLabels[key]}</p>
-              <div className="mt-4 space-y-4">
+            <Collapsible key={key} title={pageLabels[key]} hint={hero.title || undefined}>
+              <div className="space-y-4">
                 <ImageField label="Foto de fondo" value={hero.image} onChange={(image) => setHero(key, { image })} />
                 <div className="grid gap-4 sm:grid-cols-3">
                   <Field label="Línea superior" value={hero.eyebrow} onChange={(eyebrow) => setHero(key, { eyebrow })} />
@@ -248,17 +247,16 @@ export function PagesContentCard({ pages, onChange }: { pages: SitePages; onChan
                   />
                 )}
               </div>
-            </div>
+            </Collapsible>
           )
         })}
 
-        <div className="border border-bone/15 p-4">
-          <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-brass">Reserva confirmada</p>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <Collapsible title="Reserva confirmada" hint={pages.booking_title || undefined}>
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Título" value={pages.booking_title} onChange={(booking_title) => onChange({ ...pages, booking_title })} />
             <Field label="Acento manuscrito" value={pages.booking_script} onChange={(booking_script) => onChange({ ...pages, booking_script })} />
           </div>
-        </div>
+        </Collapsible>
       </div>
     </Card>
   )
@@ -374,12 +372,27 @@ export function StatsEditor({ items, onChange }: { items: SiteHome['studio_stats
   )
 }
 
+// Pestañas de la página y qué campos de la configuración edita cada una (para marcar cambios
+// sin guardar y para abrir la pestaña del campo que rechazó el servidor).
+const brandTabs = [
+  { key: 'identity', label: 'Identidad', fields: ['name', 'short_name', 'legal_name', 'tagline', 'script_accent', 'price_from', 'code_prefix', 'claim', 'description'] },
+  { key: 'contact', label: 'Contacto y horarios', fields: ['phone', 'phone_raw', 'whatsapp', 'email', 'address', 'city', 'maps_url', 'waze_url', 'instagram', 'instagram_handle', 'points_per_quetzal', 'hours', 'hours_list'] },
+  { key: 'home', label: 'Página principal', fields: ['home'] },
+  { key: 'pages', label: 'Páginas', fields: ['pages'] },
+  { key: 'rules', label: 'Reglas y seña', fields: ['deposit', 'customer_rules'] },
+  { key: 'palette', label: 'Colores', fields: ['palette'] },
+] as const satisfies readonly { key: string; label: string; fields: readonly (keyof SiteSettings)[] }[]
+
+type BrandTabKey = (typeof brandTabs)[number]['key']
+const brandTabKeys = brandTabs.map((t) => t.key)
+
 export function BrandTab() {
   const { settings, apply } = useSettings()
   const { toast } = useToast()
   const [draft, setDraft] = useState<SiteSettings>(settings)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [section, setSection] = useRememberedTab<BrandTabKey>('brand', brandTabKeys)
 
   useEffect(() => {
     setDraft(settings)
@@ -388,6 +401,9 @@ export function BrandTab() {
   const set = (patch: Partial<SiteSettings>) => setDraft((current) => ({ ...current, ...patch }))
   const rules: CustomerRules = { ...defaultCustomerRules, ...draft.customer_rules }
   const setRules = (patch: Partial<CustomerRules>) => set({ customer_rules: { ...rules, ...patch } })
+
+  const changed = (field: keyof SiteSettings) => JSON.stringify(draft[field] ?? null) !== JSON.stringify(settings[field] ?? null)
+  const dirtyTabs = brandTabs.filter((t) => t.fields.some(changed)).map((t) => t.key)
 
   const save = async (event: FormEvent) => {
     event.preventDefault()
@@ -402,6 +418,10 @@ export function BrandTab() {
       const message = cause instanceof ApiError ? cause.firstError() : 'No pudimos guardar la configuración.'
       setError(message)
       toast(message, 'error')
+      // El campo con error puede estar en otra pestaña: se abre esa (p. ej. "home.hero_title" → Página principal).
+      const field = cause instanceof ApiError ? Object.keys(cause.errors)[0]?.split('.')[0] : undefined
+      const target = brandTabs.find((t) => (t.fields as readonly string[]).includes(field ?? ''))
+      if (target) setSection(target.key)
     } finally {
       setSaving(false)
     }
@@ -409,6 +429,14 @@ export function BrandTab() {
 
   return (
     <form onSubmit={save} className="space-y-6">
+      <SubTabs
+        label="Secciones de marca y contacto"
+        value={section}
+        onChange={setSection}
+        tabs={brandTabs.map((t) => ({ key: t.key, label: t.label, dirty: dirtyTabs.includes(t.key) }))}
+      />
+
+      {section === 'identity' && (
       <Card
         title="Identidad"
         description="El nombre se usa en el logo, el pie de página, los títulos y los mensajes de WhatsApp."
@@ -448,12 +476,17 @@ export function BrandTab() {
           />
         </div>
       </Card>
+      )}
 
+      {section === 'palette' && (
       <PaletteCard
         palette={normalizePalette(draft.palette)}
         onChange={(palette) => set({ palette })}
       />
+      )}
 
+      {section === 'contact' && (
+      <>
       <Card title="Contacto y ubicación" description="Teléfono, correo, dirección y enlaces de mapa.">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Teléfono" type="tel" value={draft.phone} onChange={(value) => set({ phone: value, phone_raw: phoneTel(value) })} required />
@@ -495,11 +528,15 @@ export function BrandTab() {
           <DayHoursEditor items={draft.hours_list} onChange={(hours_list) => set({ hours_list })} />
         </div>
       </Card>
+      </>
+      )}
 
-      <HomeContentCard home={normalizeHome(draft.home)} onChange={(home) => set({ home })} />
+      {section === 'home' && <HomeContentCard home={normalizeHome(draft.home)} onChange={(home) => set({ home })} />}
 
-      <PagesContentCard pages={normalizePages(draft.pages)} onChange={(pages) => set({ pages })} />
+      {section === 'pages' && <PagesContentCard pages={normalizePages(draft.pages)} onChange={(pages) => set({ pages })} />}
 
+      {section === 'rules' && (
+      <>
       <Card
         title="Seña en línea"
         description="Pide un pago con tarjeta (Recurrente) para confirmar la reserva y bajar las faltas. Necesita RECURRENTE_SECRET_KEY y RECURRENTE_WEBHOOK_SECRET en el servidor (ver README). Las reservas del equipo no piden seña."
@@ -570,19 +607,24 @@ export function BrandTab() {
           />
         </div>
       </Card>
+      </>
+      )}
 
       {error && <p className="border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-200">{error}</p>}
 
-      <div className="sticky bottom-4 flex flex-wrap items-center gap-3 border border-bone/15 bg-ink/95 p-4 backdrop-blur">
-        <button type="submit" disabled={saving} className="btn-brass disabled:opacity-50">
-          {saving ? 'Guardando…' : 'Guardar configuración'}
+      {/* En celular va en un solo renglón (el detalle de cambios queda en el punto de cada pestaña). */}
+      <div className="sticky bottom-4 z-10 flex items-center gap-3 border border-bone/15 bg-ink/95 p-3 backdrop-blur sm:flex-wrap sm:p-4">
+        <button type="submit" disabled={saving} className="btn-brass shrink-0 disabled:opacity-50">
+          {saving ? 'Guardando…' : 'Guardar'}
           <CheckIcon className="h-3.5 w-3.5" />
         </button>
-        <button type="button" onClick={() => setDraft(settings)} className="btn-outline-light">
-          Descartar cambios
+        <button type="button" onClick={() => setDraft(settings)} disabled={dirtyTabs.length === 0} className="btn-outline-light shrink-0 disabled:opacity-40">
+          Descartar
         </button>
-        <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-bone/35">
-          Última carga: {settings.name}
+        <p className="hidden font-mono text-[9px] uppercase tracking-[0.14em] text-bone/35 sm:block">
+          {dirtyTabs.length === 0
+            ? 'Sin cambios'
+            : `Cambios sin guardar en: ${brandTabs.filter((t) => dirtyTabs.includes(t.key)).map((t) => t.label).join(', ')}`}
         </p>
       </div>
     </form>

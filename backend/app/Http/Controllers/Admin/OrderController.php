@@ -18,18 +18,45 @@ class OrderController extends AdminController
     {
         $data = $request->validate([
             'status' => ['nullable', 'string', 'in:pending,ready,delivered,cancelled'],
+            'q' => ['nullable', 'string', 'max:100'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
-        $query = Order::with('items')->latest();
+        // latest() solo por fecha empata entre pedidos del mismo segundo; el id desempata y
+        // evita que una tanda repita o salte pedidos al paginar.
+        $query = Order::with('items')->latest()->orderByDesc('id');
 
         if (! empty($data['status'])) {
             $query->where('status', $data['status']);
         }
 
-        $orders = $query->get();
+        // Mismo criterio que el buscador global: código, nombre o correo; y el teléfono por sus
+        // dígitos (desde 4), sin importar cómo se haya escrito.
+        $q = trim((string) ($data['q'] ?? ''));
+        if ($q !== '') {
+            $digits = preg_replace('/\D+/', '', $q);
+            $query->where(function ($w) use ($q, $digits) {
+                $like = '%' . addcslashes($q, '%_\\') . '%';
+                $w->where('code', 'like', $like)
+                    ->orWhere('customer_name', 'like', $like)
+                    ->orWhere('customer_email', 'like', $like);
+                if (strlen($digits) >= 4) {
+                    $w->orWhereRaw("REPLACE(REPLACE(REPLACE(customer_phone, ' ', ''), '-', ''), '+', '') LIKE ?", ['%' . $digits . '%']);
+                }
+            });
+        }
+
+        $orders = $query->paginate((int) ($data['per_page'] ?? 20));
 
         return response()->json([
-            'data' => $orders->map->toAdminArray()->values(),
+            'data' => collect($orders->items())->map->toAdminArray()->values(),
+            'meta' => [
+                'current_page' => $orders->currentPage(),
+                'last_page' => $orders->lastPage(),
+                'per_page' => $orders->perPage(),
+                'total' => $orders->total(),
+            ],
             'summary' => [
                 'pending' => Order::where('status', Order::STATUS_PENDING)->count(),
                 'ready' => Order::where('status', Order::STATUS_READY)->count(),

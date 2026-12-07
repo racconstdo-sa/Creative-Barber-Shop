@@ -6,7 +6,8 @@ import { useToast } from '../../context/ToastContext'
 import { api, ApiError } from '../../lib/api'
 import { formatMoney } from '../../lib/format'
 import type { AdminService, AdminServiceCategory } from '../../types'
-import { Card, EmptyState, Field, FormActions, LoadingRows, SectionHeader, Select, Tag, TextArea, Toggle } from './ui'
+import { Card, EmptyState, Field, FormActions, LoadingRows, Modal, ScrollBox, SectionHeader, Select, SubTabs, Tag, TextArea, Toggle, useRememberedTab } from './ui'
+import type { SearchFocus } from './AdminSearch'
 
 export type ServiceDraft = {
   name: string
@@ -31,8 +32,16 @@ export const emptyService: ServiceDraft = {
   sort: '0',
 }
 
-export function ServicesTab() {
+const serviceSections = [
+  { key: 'services', label: 'Servicios' },
+  { key: 'categories', label: 'Categorías' },
+] as const
+type ServiceSection = (typeof serviceSections)[number]['key']
+const serviceSectionKeys = serviceSections.map((t) => t.key)
+
+export function ServicesTab({ focus }: { focus?: SearchFocus | null } = {}) {
   const { toast } = useToast()
+  const [section, setSection] = useRememberedTab<ServiceSection>('services', serviceSectionKeys)
   const [items, setItems] = useState<AdminService[]>([])
   const [categories, setCategories] = useState<AdminServiceCategory[]>([])
   const [loading, setLoading] = useState(true)
@@ -56,7 +65,19 @@ export function ServicesTab() {
     void load()
   }, [load])
 
+  // Llegada desde el buscador global: abre el formulario de ese servicio.
+  useEffect(() => {
+    if (!focus?.id || loading) return
+    const item = items.find((service) => service.id === focus.id)
+    if (item) {
+      setSection('services')
+      setEditing(item)
+    }
+    // Solo cuando llega un foco nuevo o terminan de cargar los servicios.
+  }, [focus, loading])
+
   const archive = async (item: AdminService) => {
+    if (!window.confirm(`¿Archivar "${item.name}"? Sale de la carta; si tiene turnos futuros, se oculta en vez de borrarse.`)) return
     setBusy(item.id)
     try {
       const result = await api.admin.deleteService(item.id)
@@ -96,29 +117,39 @@ export function ServicesTab() {
         }
       />
 
-      <ServiceCategoriesPanel categories={categories} onChanged={load} />
+      <SubTabs
+        label="Secciones de servicios"
+        value={section}
+        onChange={setSection}
+        tabs={serviceSections.map((t) => ({ key: t.key, label: t.label, count: loading ? undefined : t.key === 'services' ? items.length : categories.length }))}
+      />
+
+      {section === 'categories' && <ServiceCategoriesPanel categories={categories} onChanged={load} />}
 
       {editing && (
-        <ServiceForm
-          key={editing === 'new' ? 'new' : editing.id}
-          categories={categories}
-          initial={editing === 'new' ? null : editing}
-          onCancel={() => setEditing(null)}
-          onSaved={async () => {
-            setEditing(null)
-            await load()
-          }}
-        />
+        <Modal title={editing === 'new' ? 'Nuevo servicio' : editing.name} subtitle={editing === 'new' ? 'Servicios' : 'Editar servicio'} onClose={() => setEditing(null)}>
+          <ServiceForm
+            key={editing === 'new' ? 'new' : editing.id}
+            categories={categories}
+            initial={editing === 'new' ? null : editing}
+            onCancel={() => setEditing(null)}
+            onSaved={async () => {
+              setEditing(null)
+              await load()
+            }}
+          />
+        </Modal>
       )}
 
-      {loading ? (
+      {section === 'services' && (loading ? (
         <LoadingRows />
       ) : items.length === 0 ? (
         <EmptyState text="Todavía no hay servicios. Creá el primero." />
       ) : (
-        <div className="divide-y divide-bone/10 border-y border-bone/10">
+        <ScrollBox label="Lista de servicios">
+        <div className="divide-y divide-bone/10">
           {items.map((item) => (
-            <div key={item.id} className="flex flex-wrap items-start justify-between gap-4 py-4">
+            <div key={item.id} className="flex flex-wrap items-start justify-between gap-4 px-4 py-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className={`text-sm font-medium ${item.is_active ? '' : 'text-bone/40 line-through'}`}>
@@ -163,7 +194,8 @@ export function ServicesTab() {
             </div>
           ))}
         </div>
-      )}
+        </ScrollBox>
+      ))}
     </div>
   )
 }
@@ -358,12 +390,8 @@ export function ServiceForm({
   }
 
   return (
-    <form onSubmit={submit} className="border border-brass/40 bg-white/[0.04] p-5 sm:p-6">
-      <p className="font-mono text-[9px] uppercase tracking-[0.18em] text-brass">
-        {initial ? `Editando · ${initial.name}` : 'Nuevo servicio'}
-      </p>
-
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+    <form onSubmit={submit}>
+      <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Nombre" value={draft.name} onChange={(value) => set({ name: value })} required />
         <Select
           label="Categoría"
@@ -412,7 +440,9 @@ export function ServiceForm({
         <TextArea label="Descripción" value={draft.description} onChange={(value) => set({ description: value })} rows={2} />
       </div>
 
-      <FormActions error={error} saving={saving} onCancel={onCancel} />
+      <div className="sticky -bottom-5 -mx-5 -mb-5 mt-2 border-t border-bone/10 bg-ink px-5 pb-5">
+        <FormActions error={error} saving={saving} onCancel={onCancel} />
+      </div>
     </form>
   )
 }

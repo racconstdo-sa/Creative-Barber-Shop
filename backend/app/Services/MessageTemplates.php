@@ -5,7 +5,8 @@ namespace App\Services;
 use App\Models\Setting;
 
 /**
- * Textos de los avisos a clientes, editables en Admin › Notificaciones › Mensajes.
+ * Textos de los avisos a clientes y al equipo, editables en Admin › Notificaciones › Mensajes.
+ * Si cada aviso sale o no, y a quién del equipo le llega, lo deciden las reglas (NotificationRules).
  *
  * Cada plantilla usa datos entre llaves ({nombre}, {fecha}, {enlace}…). Lo que va entre
  * [corchetes] solo se manda si todos sus datos tienen valor: "[ con {barbero}]" desaparece
@@ -38,6 +39,18 @@ class MessageTemplates
         'total' => 'Total del pedido (Q)',
         'estado' => 'Estado nuevo del pedido',
         'estado_anterior' => 'Estado anterior del pedido',
+        'saldo' => 'Puntos que tiene el cliente en total',
+        'premio_listo' => 'Premio más alto que ya puede canjear',
+        'premio' => 'Próximo premio, si está cerca',
+        'faltan' => 'Puntos que le faltan para el próximo premio',
+        'productos' => 'Productos del pedido',
+        'telefono' => 'Teléfono del cliente',
+        'producto' => 'Producto',
+        'stock' => 'Unidades que quedan',
+        'minimo' => 'Punto de reorden del producto',
+        'antes' => 'Fecha y hora anteriores',
+        'estrellas' => 'Calificación (1 a 5)',
+        'comentario' => 'Comentario de la reseña',
     ];
 
     private const APPOINTMENT_VARS = ['nombre', 'cliente', 'codigo', 'fecha', 'hora', 'servicio', 'barbero', 'enlace', 'negocio'];
@@ -107,19 +120,68 @@ class MessageTemplates
         'order.created' => [
             'label' => 'Pedido recibido', 'group' => 'Tienda', 'when' => 'Al hacer un pedido en la tienda.',
             'vars' => ['nombre', 'cliente', 'codigo', 'total', 'negocio'],
-            'body' => 'Pedido {codigo} por {total} para {cliente}.',
+            'body' => 'Hola {nombre}, recibimos tu pedido {codigo} por {total}. Te avisamos cuando esté listo para retirar.',
             'cover' => false,
         ],
         'order.status_changed' => [
             'label' => 'Pedido cambió de estado', 'group' => 'Tienda', 'when' => 'Cuando el equipo cambia el estado del pedido.',
             'vars' => ['nombre', 'cliente', 'codigo', 'total', 'estado', 'estado_anterior', 'negocio'],
-            'body' => 'El pedido {codigo} cambió de {estado_anterior} a {estado}.',
+            'body' => 'Hola {nombre}, tu pedido {codigo} ahora está {estado}.',
             'cover' => false,
         ],
         'order.cancelled' => [
             'label' => 'Pedido cancelado', 'group' => 'Tienda', 'when' => 'Cuando el cliente cancela su pedido.',
             'vars' => ['nombre', 'cliente', 'codigo', 'total', 'negocio'],
             'body' => 'El pedido {codigo} fue cancelado por el cliente.',
+            'cover' => false,
+        ],
+        'loyalty.points_earned' => [
+            'label' => 'Puntos acreditados', 'group' => 'Puntos',
+            'when' => 'Al validar un corte que suma puntos. Reemplaza a «Cita validada» para no mandar dos mensajes. Avisa si ya alcanza para un premio o si está cerca.',
+            'vars' => ['nombre', 'cliente', 'codigo', 'servicio', 'barbero', 'puntos', 'saldo', 'premio_listo', 'premio', 'faltan', 'negocio'],
+            'body' => '¡Gracias por venir, {nombre}! Sumaste {puntos} puntos y ahora tenés {saldo}.[ Ya te alcanza para canjear: {premio_listo}.][ Te faltan solo {faltan} puntos para {premio}.]',
+            'cover' => false,
+        ],
+        'staff.order_created' => [
+            'label' => 'Pedido nuevo', 'group' => 'Equipo', 'when' => 'Cuando entra un pedido en la tienda.',
+            'vars' => ['cliente', 'telefono', 'codigo', 'total', 'productos', 'negocio'],
+            'body' => "Pedido nuevo {codigo} de {cliente} por {total}.\n{productos}",
+            'cover' => false,
+        ],
+        'staff.low_stock' => [
+            'label' => 'Stock bajo', 'group' => 'Equipo', 'when' => 'Cuando una venta deja un producto en su punto de reorden o sin stock (una vez por cruce).',
+            'vars' => ['producto', 'stock', 'minimo', 'negocio'],
+            'body' => 'Stock bajo: quedan {stock} de {producto} (punto de reorden: {minimo}). Cargá una compra para reponerlo.',
+            'cover' => false,
+        ],
+        'staff.appointment_created' => [
+            'label' => 'Reserva nueva', 'group' => 'Equipo', 'when' => 'Cuando se reserva una cita.',
+            'vars' => ['cliente', 'telefono', 'codigo', 'fecha', 'hora', 'servicio', 'barbero', 'negocio'],
+            'body' => 'Reserva nueva {codigo}: {cliente} el {fecha} {hora}, {servicio}[ con {barbero}].',
+            'cover' => false,
+        ],
+        'staff.appointment_rescheduled' => [
+            'label' => 'Reprogramación', 'group' => 'Equipo', 'when' => 'Cuando se mueve una cita de fecha, hora o barbero.',
+            'vars' => ['cliente', 'telefono', 'codigo', 'fecha', 'hora', 'antes', 'servicio', 'barbero', 'negocio'],
+            'body' => '{cliente} movió la cita {codigo} del {antes} al {fecha} {hora}[ con {barbero}].',
+            'cover' => false,
+        ],
+        'staff.appointment_cancelled' => [
+            'label' => 'Cancelación', 'group' => 'Equipo', 'when' => 'Cuando se cancela una cita.',
+            'vars' => ['cliente', 'telefono', 'codigo', 'fecha', 'hora', 'servicio', 'barbero', 'negocio'],
+            'body' => '{cliente} canceló la cita {codigo} del {fecha} {hora}[ con {barbero}]. El horario quedó libre.',
+            'cover' => false,
+        ],
+        'staff.review_low' => [
+            'label' => 'Reseña baja', 'group' => 'Equipo', 'when' => 'Cuando un cliente deja una reseña con pocas estrellas.',
+            'vars' => ['cliente', 'barbero', 'servicio', 'estrellas', 'comentario', 'negocio'],
+            'body' => 'Reseña de {estrellas}/5 de {cliente}[ sobre {barbero}].[ "{comentario}"]',
+            'cover' => false,
+        ],
+        'staff.whatsapp_disconnected' => [
+            'label' => 'WhatsApp desconectado', 'group' => 'Equipo', 'when' => 'Cuando se cae la sesión de WhatsApp. Sale siempre por correo.',
+            'vars' => ['negocio'],
+            'body' => 'Se desconectó el WhatsApp de {negocio}: los avisos a clientes no están saliendo. Entrá a Admin › Notificaciones y escaneá el código QR para volver a vincularlo.',
             'cover' => false,
         ],
     ];

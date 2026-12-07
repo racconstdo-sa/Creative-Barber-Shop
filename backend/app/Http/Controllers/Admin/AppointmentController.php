@@ -37,7 +37,9 @@ class AppointmentController extends Controller
 
         $query = Appointment::with(['service', 'barber', 'user', 'extras'])
             ->orderByDesc('date')
-            ->orderByDesc('start_time');
+            ->orderByDesc('start_time')
+            // Desempate: dos citas a la misma hora no se repiten ni se saltan entre páginas.
+            ->orderByDesc('id');
 
         if (!empty($validated['date'])) {
             $query->whereDate('date', $validated['date']);
@@ -222,6 +224,10 @@ class AppointmentController extends Controller
                 'awarded_now' => $awardedNow,
             ];
         });
+
+        if ($result['awarded_now'] > 0) {
+            $this->loyaltyService->notifyPointsEarned($result['appointment'], $result['awarded_now']);
+        }
 
         $this->audit->log(
             $request->user(),

@@ -38,10 +38,16 @@ class NotificationLogService
     /**
      * Registra el aviso y lo manda en segundo plano. Con 'template' => [clave, datos] el
      * cuerpo sale de la plantilla editable (ver MessageTemplates) en vez de 'body'.
+     * Si la regla de ese aviso está apagada (Admin › Notificaciones › Reglas) no se registra nada.
      */
     public function log(array $attributes): ?NotificationLog
     {
         try {
+            // La regla es la de la plantilla (la seña pagada se registra como appointment.created).
+            $rule = $attributes['template'][0] ?? $attributes['type'] ?? null;
+            if ($rule !== null && ! NotificationRules::enabled((string) $rule)) {
+                return null;
+            }
             if (isset($attributes['template'])) {
                 [$key, $vars] = $attributes['template'];
                 unset($attributes['template']);

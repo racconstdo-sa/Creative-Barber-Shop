@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Admin\AppointmentController as AdminAppointmentController;
+use App\Http\Controllers\Admin\SearchController as AdminSearchController;
 use App\Http\Controllers\Admin\AuditLogController as AdminAuditLogController;
 use App\Http\Controllers\Admin\BarberController as AdminBarberController;
 use App\Http\Controllers\Admin\CashController as AdminCashController;
@@ -40,6 +41,7 @@ use App\Http\Controllers\WaitlistController;
 use App\Http\Controllers\Admin\WaitlistController as AdminWaitlistController;
 use App\Http\Controllers\Admin\WhatsAppController as AdminWhatsAppController;
 use App\Http\Controllers\Admin\MessageTemplateController as AdminMessageTemplateController;
+use App\Http\Controllers\Admin\NotificationRuleController as AdminNotificationRuleController;
 use App\Http\Controllers\WhatsAppEventsController;
 use Illuminate\Support\Facades\Route;
 
@@ -120,6 +122,9 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     Route::middleware('role:admin,receptionist')->prefix('admin')->group(function () {
+        // Buscador global: cada grupo de resultados respeta el permiso de su pestaña.
+        Route::get('/search', AdminSearchController::class)->middleware('throttle:90,1');
+
         Route::middleware('permission:dashboard.view')->group(function () {
             Route::get('/dashboard', [AdminDashboardController::class, 'show']);
         });
@@ -159,6 +164,8 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/whatsapp/logout', [AdminWhatsAppController::class, 'logout']);
             Route::get('/notification-templates', [AdminMessageTemplateController::class, 'show']);
             Route::put('/notification-templates', [AdminMessageTemplateController::class, 'update']);
+            Route::get('/notification-rules', [AdminNotificationRuleController::class, 'show']);
+            Route::put('/notification-rules', [AdminNotificationRuleController::class, 'update']);
         });
         Route::middleware('permission:settings.manage,catalog.manage')->group(function () {
             Route::post('/uploads', [AdminUploadController::class, 'store']);

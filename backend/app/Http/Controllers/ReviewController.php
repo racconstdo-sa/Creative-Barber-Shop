@@ -61,6 +61,12 @@ class ReviewController extends Controller
             'submitted_at' => now(),
         ])->save();
 
+        try {
+            app(\App\Services\StaffAlertService::class)->reviewSubmitted($review);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
         return response()->json(['message' => '¡Gracias! Tu opinión nos ayuda a mejorar.']);
     }
 }

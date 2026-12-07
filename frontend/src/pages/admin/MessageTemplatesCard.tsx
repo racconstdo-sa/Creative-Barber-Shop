@@ -4,7 +4,7 @@ import { ArrowPathIcon, ChevronDownIcon, PhotoIcon } from '@heroicons/react/24/o
 import { useToast } from '../../context/ToastContext'
 import { api, ApiError, apiUrl } from '../../lib/api'
 import type { MessageTemplate, MessageTemplateSettings } from '../../types'
-import { Card, LoadingRows, Toggle } from './ui'
+import { Card, EmptyState, LoadingRows, Toggle } from './ui'
 
 /** Datos de ejemplo para la vista previa. */
 const SAMPLE: Record<string, string> = {
@@ -22,6 +22,18 @@ const SAMPLE: Record<string, string> = {
   total: 'Q150.00',
   estado: 'listo para retirar',
   estado_anterior: 'pendiente',
+  saldo: '850',
+  premio_listo: 'Perfilado de barba',
+  premio: 'Corte clásico gratis',
+  faltan: '50',
+  productos: '• 2 × Pomada mate 99\n• 1 × Gorra Creative',
+  telefono: '+502 5555 0004',
+  producto: 'Pomada mate 99',
+  stock: '3',
+  minimo: '3',
+  antes: '02/12/2026 15:00',
+  estrellas: '2',
+  comentario: 'Tuve que esperar bastante.',
 }
 
 /** Igual que MessageTemplates::render del backend: {dato} y [tramos opcionales]. */
@@ -42,13 +54,14 @@ type Draft = Record<string, { body: string; cover: boolean }>
 const toDraft = (settings: MessageTemplateSettings): Draft =>
   Object.fromEntries(settings.templates.map((t) => [t.key, { body: t.body, cover: t.cover }]))
 
-export function MessageTemplatesCard() {
+/** focusKey: abre esa plantilla (p. ej. desde «Editar texto» en Reglas). */
+export function MessageTemplatesCard({ focusKey }: { focusKey?: string | null } = {}) {
   const { toast } = useToast()
   const [settings, setSettings] = useState<MessageTemplateSettings | null>(null)
   const [hidden, setHidden] = useState(false)
   const [draft, setDraft] = useState<Draft>({})
   const [cover, setCover] = useState<string | null>(null)
-  const [open, setOpen] = useState<string | null>('appointment.created')
+  const [open, setOpen] = useState<string | null>(focusKey ?? 'appointment.created')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -69,6 +82,12 @@ export function MessageTemplatesCard() {
       })
   }, [toast])
 
+  useEffect(() => {
+    if (!focusKey || !settings) return
+    setOpen(focusKey)
+    requestAnimationFrame(() => document.getElementById(`tpl-${focusKey}`)?.scrollIntoView?.({ block: 'center' }))
+  }, [focusKey, settings])
+
   const dirty = useMemo(() => {
     if (!settings) return false
     if ((cover ?? null) !== (settings.cover_image ?? null)) return true
@@ -81,7 +100,7 @@ export function MessageTemplatesCard() {
     return [...map.entries()]
   }, [settings])
 
-  if (hidden) return null
+  if (hidden) return <EmptyState text="Tu usuario no tiene permiso para editar los mensajes." />
 
   const coverSrc = cover ?? (settings?.has_cover ? apiUrl(`/notification-cover?v=${settings.cover_version}`) : null)
 
@@ -143,7 +162,7 @@ export function MessageTemplatesCard() {
   }
 
   return (
-    <Card title="Mensajes" description="Portada y texto de los avisos que reciben los clientes por WhatsApp o correo.">
+    <Card title="Mensajes" description="Portada y texto de los avisos que reciben los clientes y el equipo por WhatsApp o correo.">
       {!settings ? <LoadingRows /> : (
         <div className="space-y-6">
           {/* Portada */}
@@ -256,7 +275,8 @@ export function MessageTemplatesCard() {
             </div>
           ))}
 
-          <div className="flex items-center justify-end gap-3">
+          {/* Pegado al pie: con 14 mensajes, el botón quedaba lejos del que se estaba editando. */}
+          <div className="sticky bottom-4 z-10 flex items-center justify-end gap-3 border border-bone/15 bg-ink/95 p-3 backdrop-blur">
             {dirty && <span className="text-xs text-bone/45">Hay cambios sin guardar.</span>}
             {dirty && (
               <button type="button" onClick={() => { apply(settings); setErrors({}) }} className="font-mono text-[9px] uppercase tracking-[0.12em] text-bone/40 hover:text-bone">

@@ -77,6 +77,7 @@ class DepositService
             ]);
             if ($appointment->status === Appointment::STATUS_CONFIRMED) {
                 app(BarberAlertService::class)->created($appointment);
+                app(StaffAlertService::class)->appointmentCreated($appointment);
             }
         }
 
