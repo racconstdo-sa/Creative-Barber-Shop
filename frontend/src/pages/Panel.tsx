@@ -11,6 +11,7 @@ import { useAuth } from '../context/AuthContext'
 import { useSettings } from '../context/SettingsContext'
 import { useToast } from '../context/ToastContext'
 import { AuthForm } from '../components/AuthForm'
+import { AuthShell } from '../components/AuthShell'
 import { QrScanner } from '../components/QrScanner'
 import { NoShowBadge } from '../components/NoShowBadge'
 import { AppointmentReviewDialog } from '../components/AppointmentReviewDialog'
@@ -98,31 +99,21 @@ export function Panel() {
 
   if (!user || !canUseBarberPanel(user)) {
     return (
-      <div className="min-h-screen bg-ink pb-16 pt-28 text-bone">
-        <div className="container-x max-w-md">
-          <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-brass">Panel del equipo</p>
-          <h1 className="mt-3 font-display text-4xl font-extrabold tracking-tight">Entrá a tu silla.</h1>
-          <p className="mt-3 text-sm leading-relaxed text-bone/50">
-            Este panel es para barberos y administración. Desde acá validás los QR de tus turnos y los
-            canjes de puntos.
+      <AuthShell
+        eyebrow="Panel del equipo"
+        title="Entrá a"
+        script="tu silla"
+        description="Para barberos y administración: tu día de trabajo en una sola pantalla."
+        points={['Tus turnos del día.', 'El QR de check-in de cada cliente.', 'Los canjes de puntos.']}
+      >
+        {user?.role === 'client' && (
+          <p className="mb-6 border-l-2 border-brass bg-paper px-4 py-3 text-sm leading-relaxed text-ink/75">
+            Estás con la cuenta de cliente <strong>{user.email}</strong>. Entrá con una cuenta de barbero
+            para usar el panel.
           </p>
-
-          {user?.role === 'client' && (
-            <p className="mt-5 border border-brass/40 bg-brass/10 p-3 text-xs leading-relaxed text-bone/70">
-              Estás con la cuenta de cliente <strong>{user.email}</strong>. Entrá con una cuenta de
-              barbero para usar el panel.
-            </p>
-          )}
-
-          <div className="mt-6 bg-bone p-6 text-ink">
-            <AuthForm allowRegister={false} />
-          </div>
-
-          <Link to="/" className="mt-6 inline-block font-mono text-[10px] uppercase tracking-[0.16em] text-bone/40 hover:text-bone">
-            ← Volver al sitio
-          </Link>
-        </div>
-      </div>
+        )}
+        <AuthForm compact allowRegister={false} />
+      </AuthShell>
     )
   }
 

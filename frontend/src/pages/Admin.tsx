@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowTopRightOnSquareIcon, BanknotesIcon, BuildingStorefrontIcon, CalendarDaysIcon, ChartBarIcon, ClipboardDocumentListIcon, GiftIcon, PhotoIcon, ScissorsIcon, ShieldCheckIcon, ShoppingBagIcon, StarIcon, TicketIcon, MegaphoneIcon, DocumentTextIcon, TableCellsIcon, UserCircleIcon, UserGroupIcon, UsersIcon, BellIcon, TagIcon } from '@heroicons/react/24/outline'
 import { AuthForm } from '../components/AuthForm'
+import { AuthShell } from '../components/AuthShell'
 import { useAuth } from '../context/AuthContext'
 import { useSettings } from '../context/SettingsContext'
 import { LoadingRows, ScrollEdgeButtons } from './admin/ui'
@@ -147,24 +148,15 @@ export function Admin() {
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-ink pb-20 pt-28 text-bone">
-        <div className="container-x max-w-md">
-          <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-brass">Administración</p>
-          <h1 className="mt-3 font-display text-4xl font-extrabold tracking-tight">Entrá con tu cuenta.</h1>
-          <p className="mt-3 text-sm leading-relaxed text-bone/50">
-            Esta sección es solo para administración. Desde acá se cambia el nombre de la barbería, los
-            servicios, el equipo, la galería y la tienda.
-          </p>
-
-          <div className="mt-6 bg-bone p-6 text-ink">
-            <AuthForm allowRegister={false} />
-          </div>
-
-          <Link to="/" className="mt-6 inline-block font-mono text-[10px] uppercase tracking-[0.16em] text-bone/40 hover:text-bone">
-            ← Volver al sitio
-          </Link>
-        </div>
-      </div>
+      <AuthShell
+        eyebrow="Administración"
+        title="Entrá con"
+        script="tu cuenta"
+        description="Solo para administración y recepción."
+        points={['Caja, citas y pedidos del día.', 'Clientes, premios y campañas.', 'Servicios, equipo, galería y tienda.']}
+      >
+        <AuthForm compact allowRegister={false} />
+      </AuthShell>
     )
   }
 
