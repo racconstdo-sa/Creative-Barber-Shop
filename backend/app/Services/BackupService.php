@@ -92,16 +92,23 @@ class BackupService
         return $target;
     }
 
-    /** Comprime storage/app/public (fotos subidas). Devuelve null si no hay nada. */
+    /**
+     * Comprime storage/app/public (fotos subidas) y storage/app/private (comprobantes de
+     * compras). Devuelve null si no hay nada.
+     */
     public function archiveUploads(): ?string
     {
-        $source = storage_path('app/public');
-        if (! is_dir($source) || count(scandir($source)) <= 2) {
+        $base = storage_path('app');
+        $sources = array_values(array_filter(
+            ['public', 'private'],
+            fn ($dir) => is_dir("{$base}/{$dir}") && count(scandir("{$base}/{$dir}")) > 2,
+        ));
+        if (! $sources) {
             return null;
         }
 
         $target = $this->directory().'/uploads-'.Carbon::now()->format('Ymd-His').'.tar.gz';
-        $process = new Process(['tar', '-czf', $target, '-C', dirname($source), basename($source)]);
+        $process = new Process(['tar', '-czf', $target, '-C', $base, ...$sources]);
         $process->setTimeout(1800)->run();
 
         if (! $process->isSuccessful()) {

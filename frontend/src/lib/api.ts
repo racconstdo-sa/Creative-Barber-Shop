@@ -67,6 +67,7 @@ import type {
   SlotDay,
   User,
 } from '../types'
+import { compressImage } from './image'
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:8010/api'
 const TOKEN_KEY = 'cn_token'
@@ -396,9 +397,9 @@ export const api = {
         body: json(payload),
       }),
 
-    upload: (file: File) => {
+    upload: async (file: File) => {
       const body = new FormData()
-      body.append('image', file)
+      body.append('image', await compressImage(file))
       return request<{ url: string }>('/admin/uploads', { method: 'POST', body })
     },
 
