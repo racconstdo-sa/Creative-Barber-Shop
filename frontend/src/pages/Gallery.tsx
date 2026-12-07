@@ -46,13 +46,13 @@ export function Gallery() {
         <div className="container-x">
           <div className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
             {gallery.map((item, index) => (
-              <Reveal key={item.caption} delay={(index % 3) * 70}>
+              <Reveal key={`${item.src}-${index}`} delay={(index % 3) * 70}>
                 <button
                   type="button"
                   onClick={() => setOpenIndex(index)}
-                  className="group block w-full text-left"
+                  className="group block w-full text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
                 >
-                  <div className={`overflow-hidden bg-concrete/20 ${index % 5 === 0 ? 'aspect-[4/5]' : 'aspect-square'}`}>
+                  <div className="aspect-[4/5] overflow-hidden bg-concrete/20">
                     <img
                       src={item.src}
                       alt={item.caption}
@@ -60,21 +60,31 @@ export function Gallery() {
                       className="h-full w-full object-cover grayscale transition-all duration-700 ease-smooth group-hover:scale-[1.03] group-hover:grayscale-0"
                     />
                   </div>
-                  <div className="flex items-baseline justify-between gap-3 pt-3">
-                    <p className="text-sm">{item.caption}</p>
-                    <span className="font-mono text-[10px] text-brass">
-                      {String(index + 1).padStart(2, '0')}
-                    </span>
+                  <div className="mt-4 border-t border-ink/15 pt-4">
+                    <div className="flex items-start justify-between gap-4">
+                      <p className="font-display text-xl font-bold leading-tight tracking-tight text-ink sm:text-2xl">
+                        {item.caption}
+                      </p>
+                      <span
+                        aria-hidden
+                        className="shrink-0 pt-1.5 font-mono text-xs tracking-[0.12em] text-ink/50 transition-colors duration-300 group-hover:text-ink"
+                      >
+                        {String(index + 1).padStart(2, '0')}
+                      </span>
+                    </div>
+                    {item.tag && (
+                      <p className="mt-2 font-mono text-[11px] uppercase tracking-[0.2em] text-ink/60">{item.tag}</p>
+                    )}
                   </div>
                 </button>
               </Reveal>
             ))}
           </div>
 
-          {data && gallery.length === 0 && <p className="text-sm text-ink/50">Todavía no hay fotos en el archivo.</p>}
+          {data && gallery.length === 0 && <p className="text-base text-ink/60">Todavía no hay fotos en el archivo.</p>}
 
           {site.pages.gallery_footer && gallery.length > 0 && (
-            <p className="mt-14 font-mono text-[10px] uppercase tracking-[0.18em] text-ink/40">
+            <p className="mt-16 font-mono text-[11px] uppercase tracking-[0.18em] text-ink/60">
               {fillTokens(site.pages.gallery_footer, site, { photos: String(gallery.length) })}
             </p>
           )}
@@ -88,7 +98,7 @@ export function Gallery() {
           aria-modal="true"
         >
           <div className="flex items-center justify-between gap-4 pb-4">
-            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-bone/60">
+            <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-bone/70">
               {String((openIndex ?? 0) + 1).padStart(2, '0')} / {gallery.length}{current.tag ? ` · ${current.tag}` : ''}
             </p>
             <button
@@ -106,7 +116,7 @@ export function Gallery() {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-4 pt-4">
-            <p className="text-sm text-bone/80">{current.caption}</p>
+            <p className="font-display text-xl font-bold tracking-tight text-bone sm:text-2xl">{current.caption}</p>
             <div className="flex gap-2">
               <button
                 type="button"

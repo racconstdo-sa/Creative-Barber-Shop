@@ -6,3 +6,13 @@ export function canUseBarberPanel(user: Pick<User, 'role' | 'permissions'>): boo
   if (!perms) return user.role === 'admin' || user.role === 'barber'
   return perms.includes('*') || perms.includes('barber.panel')
 }
+
+/** Quién puede abrir /admin: misma regla que usa la página de administración. */
+export function canAccessAdmin(user: Pick<User, 'role' | 'permissions'>): boolean {
+  return user.role === 'admin' || user.role === 'receptionist' || (user.permissions ?? []).length > 0
+}
+
+/** Barberos, recepción y administración: ven el menú de cuenta con accesos al panel y al admin. */
+export function isStaff(user: Pick<User, 'role' | 'permissions'>): boolean {
+  return canUseBarberPanel(user) || canAccessAdmin(user)
+}

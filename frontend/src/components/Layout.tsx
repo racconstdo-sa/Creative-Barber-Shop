@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
 import { useSettings } from '../context/SettingsContext'
+import { canAccessAdmin, canUseBarberPanel } from '../lib/permissions'
 import { Logo } from './Logo'
 import { CartDrawer } from './CartDrawer'
+import { UserMenu } from './UserMenu'
 import { waLink } from '../data/site'
 
 const navItems = [
@@ -12,6 +15,11 @@ const navItems = [
   { label: 'Equipo', to: '/equipo' },
   { label: 'Tienda', to: '/tienda' },
 ]
+
+/** Panel del barbero y administración: el encabezado queda solo con el logo y el menú de cuenta. */
+function isStaffArea(pathname: string) {
+  return pathname === '/panel' || pathname === '/admin'
+}
 
 export function Layout() {
   return (
@@ -30,17 +38,26 @@ function Header() {
   const { pathname } = useLocation()
   const { count, isOpen: cartOpen, openCart } = useCart()
   const { site } = useSettings()
+  const { user } = useAuth()
   const [scrolled, setScrolled] = useState(false)
   const [open, setOpen] = useState(false)
   const [noticeDismissed, setNoticeDismissed] = useState(() => sessionStorage.getItem('cn-notice-dismissed') === site.announcement.text)
 
   const isHome = pathname === '/'
+  const staffArea = isStaffArea(pathname)
+  // Accesos del equipo en el menú móvil (en escritorio están en el menú del icono de cuenta).
+  const staffLinks = user
+    ? [
+        ...(canUseBarberPanel(user) ? [{ label: 'Panel del día', to: '/panel' }] : []),
+        ...(canAccessAdmin(user) ? [{ label: 'Administración', to: '/admin' }] : []),
+      ]
+    : []
   // "Tienda" y el carrito solo aparecen si la tienda está habilitada y tiene productos
   // (el carrito se mantiene si ya hay algo adentro, para no perderlo de vista).
   const links = site.shopOpen ? navItems : navItems.filter((item) => item.to !== '/tienda')
   const showCart = site.shopOpen || count > 0
   const solid = scrolled || !isHome
-  const showNotice = site.announcement.enabled && !!site.announcement.text.trim() && !noticeDismissed
+  const showNotice = !staffArea && site.announcement.enabled && !!site.announcement.text.trim() && !noticeDismissed
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 30)
@@ -84,6 +101,7 @@ function Header() {
         <div className={`container-x flex items-center justify-between gap-6 ${solid ? 'py-3' : 'py-5'}`}>
           <Logo light={!solid} />
 
+          {!staffArea && (
           <nav className="hidden items-center gap-7 lg:flex">
             {links.map((item) => (
               <Link
@@ -97,9 +115,10 @@ function Header() {
               </Link>
             ))}
           </nav>
+          )}
 
           <div className="flex items-center gap-2 sm:gap-4">
-            {showCart && (
+            {showCart && !staffArea && (
               <button
                 type="button"
                 onClick={openCart}
@@ -116,31 +135,29 @@ function Header() {
               </button>
             )}
 
-            <Link
-              to="/cuenta"
-              className="hidden h-10 w-10 items-center justify-center transition-opacity hover:opacity-60 sm:inline-flex"
-              aria-label="Mi cuenta"
-            >
-              <UserIcon />
-            </Link>
+            <UserMenu className={staffArea ? 'inline-flex' : 'hidden sm:inline-flex'} />
 
-            <Link to="/reservar" className={solid ? 'btn-solid hidden sm:inline-flex' : 'btn-brass hidden sm:inline-flex'}>
-              Reservar
-              <Dot />
-            </Link>
+            {!staffArea && (
+              <>
+                <Link to="/reservar" className={solid ? 'btn-solid hidden sm:inline-flex' : 'btn-brass hidden sm:inline-flex'}>
+                  Reservar
+                  <Dot />
+                </Link>
 
-            <button
-              type="button"
-              onClick={() => setOpen(true)}
-              className="inline-flex h-10 w-10 items-center justify-center lg:hidden"
-              aria-label="Abrir menú"
-            >
-              <span className="flex flex-col gap-1.5">
-                <span className="block h-px w-6 bg-current" />
-                <span className="block h-px w-6 bg-current" />
-                <span className="block h-px w-4 bg-current" />
-              </span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setOpen(true)}
+                  className="inline-flex h-10 w-10 items-center justify-center lg:hidden"
+                  aria-label="Abrir menú"
+                >
+                  <span className="flex flex-col gap-1.5">
+                    <span className="block h-px w-6 bg-current" />
+                    <span className="block h-px w-6 bg-current" />
+                    <span className="block h-px w-4 bg-current" />
+                  </span>
+                </button>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -164,7 +181,7 @@ function Header() {
           </div>
 
           <nav className="mt-14 flex flex-col">
-            {[...links, { label: 'Contacto', to: '/contacto' }, { label: 'Mi cuenta', to: '/cuenta' }].map(
+            {[...links, { label: 'Contacto', to: '/contacto' }, { label: 'Mi cuenta', to: '/cuenta' }, ...staffLinks].map(
               (item, index) => (
                 <Link
                   key={item.to}
@@ -187,7 +204,7 @@ function Header() {
                 }}
                 className="group flex items-baseline gap-4 border-b border-bone/12 py-4 text-left"
               >
-                <span className="font-mono text-[10px] text-brass">0{links.length + 3}</span>
+                <span className="font-mono text-[10px] text-brass">0{links.length + staffLinks.length + 3}</span>
                 <span className="font-display text-3xl font-semibold tracking-tight transition-transform duration-300 group-hover:translate-x-2">
                   Carrito{count > 0 ? ` (${count})` : ''}
                 </span>
@@ -218,7 +235,7 @@ function Footer() {
   const { pathname } = useLocation()
   const { site } = useSettings()
 
-  if (pathname === '/panel' || pathname === '/admin') return null
+  if (isStaffArea(pathname)) return null
 
   return (
     <footer className="bg-ink text-bone">
@@ -338,15 +355,6 @@ function BagIcon() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.4} className="h-5 w-5">
       <path d="M6 8h12l1 12H5L6 8Z" strokeLinejoin="round" />
       <path d="M9 8V6a3 3 0 0 1 6 0v2" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-function UserIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.4} className="h-5 w-5">
-      <circle cx="12" cy="8" r="3.5" />
-      <path d="M4.5 20c1.4-3.7 4.1-5.5 7.5-5.5s6.1 1.8 7.5 5.5" strokeLinecap="round" />
     </svg>
   )
 }

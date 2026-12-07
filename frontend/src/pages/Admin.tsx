@@ -9,6 +9,7 @@ import { LoadingRows, ScrollEdgeButtons } from './admin/ui'
 import { AdminSearch } from './admin/AdminSearch'
 import type { SearchFocus } from './admin/AdminSearch'
 import type { AdminSearchGroup, AdminSearchItem } from '../types'
+import { AdminNav, type NavGroup } from './admin/AdminNav'
 
 const BrandTab = lazy(() => import('./admin/BrandTab').then((m) => ({ default: m.BrandTab })))
 const ServicesTab = lazy(() => import('./admin/ServicesTab').then((m) => ({ default: m.ServicesTab })))
@@ -118,7 +119,7 @@ export function Admin() {
   const activeTab = visibleTabs.some((t) => t.key === tab) ? tab : (visibleTabs[0]?.key ?? 'dashboard')
 
   const openSearchResult = (group: AdminSearchGroup, item: AdminSearchItem | null, query: string) => {
-    const target = tabs.find((t) => t.key === group.tab)?.key
+    const target = navGroups.flatMap((g) => g.items).find((t) => t.key === group.tab)?.key
     if (!target) return
     setTab(target)
     if (group.type === 'products' && item) {

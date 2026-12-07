@@ -6,7 +6,7 @@ import { api, ApiError } from '../lib/api'
 import { formatClock, formatLongDate, formatMoney, paymentLabels, statusLabel, todayISO } from '../lib/format'
 import { formatPhone, phoneTel } from '../lib/phone'
 import { DateInput } from '../components/DateInput'
-import { canUseBarberPanel } from '../lib/permissions'
+import { canAccessAdmin, canUseBarberPanel } from '../lib/permissions'
 import { useAuth } from '../context/AuthContext'
 import { useSettings } from '../context/SettingsContext'
 import { useToast } from '../context/ToastContext'
@@ -342,7 +342,7 @@ function PanelDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {(user?.role === 'admin' || user?.role === 'receptionist' || (user?.permissions ?? []).includes('*') || (user?.permissions ?? []).length > 0) && (
+            {user && canAccessAdmin(user) && (
               <Link
                 to="/admin"
                 className="border border-brass/50 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.14em] text-brass transition-colors hover:bg-brass hover:text-ink"
