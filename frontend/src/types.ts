@@ -350,7 +350,7 @@ export type SitePages = {
 
 export type SiteHomeStat = { value: string; label: string; detail: string }
 
-/** Textos y fotos de la página principal. Los textos aceptan tokens como {{name}}. */
+/** Textos y fotos de la página principal. Los textos aceptan tokens como {name}. */
 export type HomeButtonKey =
   | 'hero_primary'
   | 'hero_secondary'
@@ -576,7 +576,6 @@ export type AdminDashboard = {
     clients: number
   }
   alerts: {
-    low_stock_threshold: number
     low_stock: AdminProduct[]
     price_alerts?: AdminProduct[]
     pending_orders: AdminOrder[]
@@ -647,6 +646,8 @@ export type AdminReportSummary = {
     cancelled: number
     revenue_cents: number
     delivered_revenue_cents: number
+    /** Pedidos listos para retirar, todavía sin cobrar. */
+    to_collect_cents?: number
   }
   inventory?: { total_products: number; active_products: number; low_stock_count: number; inventory_cost_cents: number; inventory_retail_cents: number; low_stock: Array<{ id: number; name: string; sku: string | null; stock: number; reorder_point: number; cost_cents: number }> }
   totals: { revenue_cents: number; appointments_completed: number; orders_fulfilled: number }
@@ -690,6 +691,8 @@ export type AdminPermissionsPayload = {
 export type AdminNotificationLog = {
   id: number
   type: string
+  /** Nombre legible del aviso ("Pedido recibido", "Campaña"…). */
+  type_label?: string
   channel: string
   recipient: string | null
   fallback_email: string | null

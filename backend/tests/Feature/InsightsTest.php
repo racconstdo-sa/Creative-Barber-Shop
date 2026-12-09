@@ -99,6 +99,15 @@ class InsightsTest extends TestCase
         $this->assertSame($inactive->id, $log->user_id);
         $this->assertStringStartsWith('Hola Cliente,', $log->body);
         $this->assertStringContainsString('desactivalos en Mi cuenta', $log->body);
+
+        // El formato nuevo, igual al de los mensajes: {nombre}, {cliente}, {negocio}.
+        $this->postJson('/api/admin/campaigns', [
+            'name' => 'Formato nuevo', 'segment' => ['type' => 'inactive', 'days' => 60],
+            'message' => 'Hola {nombre}, te esperamos en {negocio} esta semana.',
+        ])->assertCreated();
+        $body = NotificationLog::where('type', 'campaign')->latest('id')->first()->body;
+        $this->assertStringStartsWith('Hola Cliente, te esperamos en ', $body);
+        $this->assertStringNotContainsString('{', $body);
     }
 
     public function test_campaigns_need_permission(): void

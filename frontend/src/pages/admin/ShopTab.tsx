@@ -35,7 +35,7 @@ export const emptyProduct: ProductDraft = {
   category: 'merch',
   supplier: '',
   stock: '0',
-  reorder_point: '0',
+  reorder_point: '3',
   sort: '0',
   is_active: true,
 }

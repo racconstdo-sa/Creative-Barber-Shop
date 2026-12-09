@@ -46,7 +46,7 @@ export function HomeContentCard({ home, onChange }: { home: SiteHome; onChange: 
   return (
     <Card
       title="Página principal"
-      description="Todos los textos y fotos del inicio. Lo que dejes vacío no se muestra. En los títulos, cada salto de línea es un renglón. Podés usar {{name}}, {{short_name}}, {{city}}, {{address}}, {{phone}}, {{price_from}}, {{instagram_handle}} y {{points_per_quetzal}}. Los servicios, barberos, productos y fotos del archivo salen de sus propias secciones."
+      description="Todos los textos y fotos del inicio. Lo que dejes vacío no se muestra. En los títulos, cada salto de línea es un renglón. Podés usar {name}, {short_name}, {city}, {address}, {phone}, {price_from}, {instagram_handle} y {points_per_quetzal}. Los servicios, barberos, productos y fotos del archivo salen de sus propias secciones."
     >
       <div className="space-y-5">
         {group(
@@ -243,7 +243,7 @@ export function PagesContentCard({ pages, onChange }: { pages: SitePages; onChan
                     label="Pie del archivo"
                     value={pages.gallery_footer}
                     onChange={(gallery_footer) => onChange({ ...pages, gallery_footer })}
-                    hint="{{photos}} se reemplaza por la cantidad de fotos."
+                    hint="{photos} se reemplaza por la cantidad de fotos."
                   />
                 )}
               </div>

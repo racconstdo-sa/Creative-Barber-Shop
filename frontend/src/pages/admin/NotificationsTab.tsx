@@ -123,6 +123,16 @@ const allSectionKeys = notificationSections.map((t) => t.key)
 // Sin permiso de configuración solo se ve el registro.
 const logOnlyKeys: NotificationSection[] = ['log']
 
+const channelLabels: Record<string, string> = { whatsapp: 'WhatsApp', email: 'Correo', system: 'Interno' }
+// Por qué un aviso quedó pendiente u omitido, en vez de un "Pendiente" sin explicación.
+const skipReasons: Record<string, string> = {
+  mail_not_configured: 'No salió: el correo del servidor no está configurado.',
+  recipient_invalid: 'No salió: el teléfono o correo no es válido.',
+  whatsapp_not_configured: 'WhatsApp no está configurado: usá «Mandar a mano».',
+  whatsapp_disconnected: 'WhatsApp estaba desconectado: se reintenta al volver a vincularlo.',
+  whatsapp_expired: 'WhatsApp no lo mandó a tiempo: usá «Mandar a mano» o reintentá.',
+}
+
 const statusTone: Record<string, string> = { logged: 'text-bone/60', queued: 'text-amber-200', sent: 'text-emerald-300', failed: 'text-red-300', skipped: 'text-bone/40' }
 const statusLabels: Record<string, string> = { logged: 'Pendiente', queued: 'En cola', sent: 'Enviado', failed: 'Falló', skipped: 'Omitido' }
 // Filtros del registro; "Falló" y "Pendiente" primero porque son los que piden acción.
@@ -257,8 +267,8 @@ export function NotificationsTab({ canConfigure = false }: { canConfigure?: bool
                   <li key={n.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <span className="text-sm font-medium">{n.type}</span>
-                        <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-bone/35">{n.channel}</span>
+                        <span className="text-sm font-medium" title={n.type}>{n.type_label ?? n.type}</span>
+                        <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-bone/35">{channelLabels[n.channel] ?? n.channel}</span>
                         <span className={`font-mono text-[9px] uppercase tracking-[0.12em] ${statusTone[n.status] || 'text-bone/60'}`}>{statusLabels[n.status] ?? n.status}</span>
                       </p>
                       <p className="mt-0.5 break-all font-mono text-[10px] text-bone/40">
@@ -267,6 +277,9 @@ export function NotificationsTab({ canConfigure = false }: { canConfigure?: bool
                       <p className="mt-1 text-xs text-bone/70">{n.subject || '—'}</p>
                       {n.body && <p className="mt-0.5 line-clamp-2 text-xs text-bone/45">{n.body}</p>}
                       {typeof n.meta?.error === 'string' && n.status === 'failed' && <p className="mt-1 text-xs text-red-300/80">{n.meta.error}</p>}
+                      {typeof n.meta?.skip_reason === 'string' && ['logged', 'skipped'].includes(n.status) && skipReasons[n.meta.skip_reason] && (
+                        <p className="mt-1 text-xs text-amber-200/70">{skipReasons[n.meta.skip_reason]}</p>
+                      )}
                     </div>
                     <div className="flex shrink-0 items-center gap-3">
                       {typeof n.meta?.wa_link === 'string' && n.status !== 'sent' && (

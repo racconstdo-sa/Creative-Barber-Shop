@@ -21,7 +21,7 @@ export function CampaignsTab() {
   const { toast } = useToast()
   const [segment, setSegment] = useState<CampaignSegment>({ type: 'inactive', days: 60 })
   const [name, setName] = useState('')
-  const [message, setMessage] = useState('Hola {{first_name}}, hace rato no te vemos. ')
+  const [message, setMessage] = useState('Hola {nombre}, hace rato no te vemos. ')
   const [preview, setPreview] = useState<{ count: number; sample: { name: string; email: string }[] } | null>(null)
   const [history, setHistory] = useState<AdminCampaign[]>([])
   const [barbers, setBarbers] = useState<AdminBarber[]>([])
@@ -109,7 +109,7 @@ export function CampaignsTab() {
             </div>
           </div>
           <Field label="Nombre interno" value={name} onChange={setName} required placeholder="Promo de diciembre" />
-          <TextArea label="Mensaje ({{first_name}} = nombre del cliente)" value={message} onChange={setMessage} rows={4} />
+          <TextArea label="Mensaje · {nombre} = primer nombre, {cliente} = nombre completo, {negocio} = la barbería" value={message} onChange={setMessage} rows={4} />
           <p className="text-[11px] text-bone/40">Al final se agrega: «Si no querés recibir estos mensajes, desactivalos en Mi cuenta.»</p>
           <button type="submit" disabled={busy || !preview?.count || message.trim().length < 10} className="btn-brass disabled:opacity-40">
             {confirm ? `Confirmar envío a ${preview?.count ?? 0} cliente(s)` : 'Enviar campaña'}

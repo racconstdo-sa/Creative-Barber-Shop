@@ -30,6 +30,7 @@ class NotificationLog extends Model
         return [
             'id' => $this->id,
             'type' => $this->type,
+            'type_label' => \App\Services\NotificationRules::label((string) $this->type, $this->meta['template'] ?? null),
             'channel' => $this->channel,
             'recipient' => $this->recipient,
             'fallback_email' => $this->fallback_email,

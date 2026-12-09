@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom'
 import { PageHero } from '../components/PageHero'
 import { useSettings } from '../context/SettingsContext'
-import type { SiteConfig } from '../data/site'
+import { fillTokens, type SiteConfig } from '../data/site'
 import type { LegalPageContent } from '../types'
 
 type PageMeta = { eyebrow: string; title: string; script: string }
@@ -13,16 +13,7 @@ const pageMeta: Record<string, PageMeta> = {
 }
 
 function replaceTokens(text: string, site: SiteConfig) {
-  return text
-    .replaceAll('{{name}}', site.name)
-    .replaceAll('{{legal_name}}', site.legalName)
-    .replaceAll('{{email}}', site.email)
-    .replaceAll('{{phone}}', site.phone)
-    .replaceAll('{{address}}', site.address)
-    .replaceAll('{{city}}', site.city)
-    .replaceAll('{{cancellation_hours}}', String(site.cancellationHours))
-    .replaceAll('{{points_per_quetzal}}', String(site.pointsPerQuetzal))
-    .replaceAll('{{points_example_150}}', String(150 * site.pointsPerQuetzal))
+  return fillTokens(text, site, { points_example_150: String(150 * site.pointsPerQuetzal) })
 }
 
 function mapContent(site: SiteConfig): Record<string, LegalPageContent> {

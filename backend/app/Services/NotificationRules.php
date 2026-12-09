@@ -103,6 +103,20 @@ class NotificationRules
         Setting::updateOrCreate(['key' => self::SETTING_KEY], ['value' => ['rules' => $rules]]);
     }
 
+    /** Avisos que no tienen regla propia. */
+    private const OTHER_LABELS = ['campaign' => 'Campaña'];
+
+    /**
+     * Nombre legible de un aviso para el registro. Con plantilla (p. ej. la seña pagada, que se
+     * registra como appointment.created) se usa el nombre de la plantilla.
+     */
+    public static function label(string $type, ?string $template = null): string
+    {
+        $catalog = self::catalog();
+
+        return $catalog[$template ?? '']['label'] ?? $catalog[$type]['label'] ?? self::OTHER_LABELS[$type] ?? $type;
+    }
+
     /** Los tipos sin regla (campañas, compras…) siempre salen. */
     public static function enabled(string $type): bool
     {

@@ -65,8 +65,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, [site.palette])
 
   useEffect(() => {
+    // El título de la pestaña lo pone PageTitle según la página; acá queda el de compartir.
     const title = [site.name, site.tagline].filter(Boolean).join(' · ')
-    if (title) document.title = title
 
     const description = document.querySelector('meta[name="description"]')
     if (description && site.description) description.setAttribute('content', site.description)

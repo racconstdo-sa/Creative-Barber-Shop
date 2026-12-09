@@ -7,41 +7,102 @@ import { EmptyState, LoadMore, LoadingRows, ScrollBox, SectionHeader, Select, Ta
 import { formatDateTimeFull } from '../../lib/format'
 
 export const auditActionLabels: Record<string, string> = {
+  // Citas y agenda
   'appointment.updated': 'Cita actualizada',
+  'appointment.paid': 'Cobro de cita',
+  'appointment.walk_in': 'Servicio sin cita',
+  'appointment.service_adjusted': 'Servicio de la cita cambiado',
+  'appointment.extras_added': 'Servicios agregados a la cita',
+  'barber_block.created': 'Bloqueo de agenda creado',
+  'barber_block.deleted': 'Bloqueo de agenda eliminado',
+  'waitlist.cancelled': 'Lista de espera: lugar quitado',
+  // Caja
+  'cash.closed': 'Cierre de caja',
+  'closure.created': 'Día cerrado creado',
+  'closure.deleted': 'Día cerrado eliminado',
+  // Pedidos, tienda e inventario
   'order.status_updated': 'Estado de pedido',
-  'settings.updated': 'Configuración',
+  'product.created': 'Producto creado',
+  'product.updated': 'Producto actualizado',
+  'product.archived': 'Producto archivado',
+  'product.restored': 'Producto restaurado',
+  'purchase.created': 'Compra cargada',
+  'inventory.adjusted': 'Ajuste de inventario',
+  'shop.enabled': 'Tienda activada',
+  'shop.disabled': 'Tienda pausada',
+  // Clientes, puntos y promos
+  'reward.created': 'Premio creado',
+  'reward.updated': 'Premio actualizado',
+  'reward.archived': 'Premio archivado',
+  'redemption.used': 'Canje entregado',
+  'coupon.created': 'Cupón creado',
+  'coupon.updated': 'Cupón actualizado',
+  'coupon.archived': 'Cupón archivado',
+  'campaign.sent': 'Campaña enviada',
+  'package.created': 'Paquete creado',
+  'package.updated': 'Paquete actualizado',
+  'package.sold': 'Paquete vendido',
+  'gift_card.sold': 'Tarjeta de regalo vendida',
+  'review.published': 'Reseña publicada',
+  'review.unpublished': 'Reseña ocultada',
+  // Catálogo y sitio
   'service.created': 'Servicio creado',
   'service.updated': 'Servicio actualizado',
   'service.archived': 'Servicio archivado',
   'service.deleted': 'Servicio eliminado',
+  'service_category.created': 'Categoría creada',
+  'service_category.updated': 'Categoría actualizada',
+  'service_category.deleted': 'Categoría eliminada',
   'barber.created': 'Barbero creado',
   'barber.updated': 'Barbero actualizado',
   'barber.archived': 'Barbero archivado',
   'barber.deleted': 'Barbero eliminado',
-  'product.created': 'Producto creado',
-  'product.updated': 'Producto actualizado',
-  'product.archived': 'Producto archivado',
   'gallery.created': 'Foto agregada',
   'gallery.updated': 'Foto actualizada',
   'gallery.deleted': 'Foto eliminada',
-  'reward.created': 'Premio creado',
-  'reward.updated': 'Premio actualizado',
-  'reward.archived': 'Premio archivado',
+  'settings.updated': 'Configuración',
+  // Notificaciones
+  'notification_templates.updated': 'Mensajes editados',
+  'notification_rules.updated': 'Reglas de notificaciones',
+  'whatsapp.logout': 'WhatsApp desvinculado',
+  // Usuarios
   'user.role_updated': 'Rol de usuario actualizado',
-  'barber_block.created': 'Bloqueo de agenda creado',
-  'barber_block.deleted': 'Bloqueo de agenda eliminado',
+  'user.permissions_updated': 'Permisos de usuario',
+  'user.barber_linked': 'Usuario vinculado a barbero',
+  'role.permissions_updated': 'Permisos de rol',
+}
+
+const verbLabels: Record<string, string> = {
+  created: 'creado', updated: 'actualizado', deleted: 'eliminado', archived: 'archivado', restored: 'restaurado',
+  sent: 'enviado', sold: 'vendido', used: 'usado', cancelled: 'cancelado', closed: 'cerrado', paid: 'cobrado',
+}
+
+/** Texto de una acción; si todavía no tiene traducción, se arma uno legible en vez de mostrar la clave. */
+export function auditActionLabel(action: string): string {
+  if (auditActionLabels[action]) return auditActionLabels[action]
+  const [entity = '', verb = ''] = action.split('.')
+  const name = entity.replace(/_/g, ' ')
+  const text = `${name.charAt(0).toUpperCase()}${name.slice(1)} ${verbLabels[verb] ?? verb.replace(/_/g, ' ')}`.trim()
+  return text || action
 }
 
 const entityOptions = [
   { value: '', label: 'Todas' },
   { value: 'appointment', label: 'Citas' },
   { value: 'order', label: 'Pedidos' },
+  { value: 'product', label: 'Productos' },
+  { value: 'purchase', label: 'Compras' },
+  { value: 'cash_closing', label: 'Caja' },
   { value: 'setting', label: 'Configuración' },
   { value: 'service', label: 'Servicios' },
   { value: 'barber', label: 'Barberos' },
-  { value: 'product', label: 'Productos' },
   { value: 'gallery', label: 'Galería' },
   { value: 'reward', label: 'Premios' },
+  { value: 'redemption', label: 'Canjes' },
+  { value: 'coupon', label: 'Cupones' },
+  { value: 'campaign', label: 'Campañas' },
+  { value: 'package', label: 'Paquetes' },
+  { value: 'user', label: 'Usuarios' },
 ]
 
 export function AuditTab() {
@@ -123,7 +184,7 @@ export function AuditTab() {
                   >
                     <span className="min-w-0">
                       <span className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-brass">{auditActionLabels[item.action] ?? item.action}</span>
+                        <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-brass">{auditActionLabel(item.action)}</span>
                         {item.entity_type && <Tag>{item.entity_type}{item.entity_id ? ` #${item.entity_id}` : ''}</Tag>}
                         {item.entity_label && <span className="text-xs text-bone/55">{item.entity_label}</span>}
                       </span>

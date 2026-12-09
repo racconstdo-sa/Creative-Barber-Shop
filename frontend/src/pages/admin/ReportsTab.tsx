@@ -145,10 +145,10 @@ export function ReportsTab() {
         <>
           <div className={`grid grid-cols-2 gap-3 xl:grid-cols-4 ${loading ? 'opacity-60' : ''}`}>
             {[
-              ['Ingresos estimados', formatMoney(data.totals.revenue_cents), 'Servicios completados + pedidos listos/entregados'],
+              ['Ingresos estimados', formatMoney(data.totals.revenue_cents), 'Servicios completados + pedidos entregados'],
               ['Citas completadas', String(data.appointments.completed), `De ${data.appointments.total} citas · ${data.appointments.no_show} no asistió`],
               ['Caja servicios', formatMoney(data.appointments.revenue_cents), `${data.appointments.points_awarded} puntos acreditados`],
-              ['Pedidos', formatMoney(data.orders.revenue_cents), `${data.orders.total} pedidos · ${data.orders.delivered} entregados`],
+              ['Pedidos', formatMoney(data.orders.revenue_cents), `${data.orders.total} pedidos · ${data.orders.delivered} entregados${data.orders.to_collect_cents ? ` · ${formatMoney(data.orders.to_collect_cents)} por cobrar` : ''}`],
             ].map(([label, value, hint]) => (
               <div key={label} className="border border-bone/15 p-3 sm:p-4">
                 <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-bone/40">{label}</p>

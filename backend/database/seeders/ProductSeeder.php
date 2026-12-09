@@ -63,7 +63,8 @@ class ProductSeeder extends Seeder
         ];
 
         foreach ($products as $product) {
-            Product::updateOrCreate(['slug' => $product['slug']], $product + ['is_active' => true]);
+            // Punto de reorden por defecto: el aviso de stock bajo salta antes de agotarse.
+            Product::updateOrCreate(['slug' => $product['slug']], $product + ['is_active' => true, 'reorder_point' => 5]);
         }
     }
 }
