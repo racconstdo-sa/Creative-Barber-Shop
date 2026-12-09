@@ -6,6 +6,7 @@ use App\Models\InventoryMovement;
 use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
+use App\Services\ImageOptimizer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -79,16 +80,27 @@ class PurchaseController extends AdminController
         ]);
 
         $file = $request->file('document');
-        $path = $file?->store('purchases', 'local');
+        // Las fotos de facturas se achican (con más resolución para que se lea la letra chica);
+        // los PDF se guardan tal cual.
+        $stored = $file ? app(ImageOptimizer::class)->store($file, 'purchases', 'local', ImageOptimizer::FORMAT_WEBP, 2600) : null;
+        $path = $stored['path'] ?? null;
+        $documentName = null;
+        if ($file) {
+            $documentName = $file->getClientOriginalName();
+            if ($stored['optimized']) {
+                $documentName = preg_replace('/\.[^.]+$/', '', $documentName).'.webp';
+            }
+            $documentName = mb_substr($documentName, 0, 190);
+        }
 
         try {
-            $purchase = DB::transaction(function () use ($data, $request, $path, $file) {
+            $purchase = DB::transaction(function () use ($data, $request, $path, $documentName) {
                 $purchase = Purchase::create([
                     'document_number' => trim($data['document_number']),
                     'supplier' => $data['supplier'] ?? null,
                     'purchased_at' => $data['purchased_at'],
                     'document_path' => $path,
-                    'document_name' => $file ? mb_substr($file->getClientOriginalName(), 0, 190) : null,
+                    'document_name' => $documentName,
                     'note' => $data['note'] ?? null,
                     'user_id' => $request->user()?->id,
                 ]);
@@ -146,7 +158,8 @@ class PurchaseController extends AdminController
             });
             [$purchase, $priceAlerts] = $purchase;
         } catch (\Throwable $e) {
-            if ($path) {
+            // Solo si el archivo es de esta compra: uno idéntico ya guardado lo usa otra.
+            if ($path && $stored['created']) {
                 Storage::disk('local')->delete($path);
             }
             throw $e;

@@ -52,7 +52,7 @@ export function HomeContentCard({ home, onChange }: { home: SiteHome; onChange: 
         {group(
           'Portada',
           <>
-            <ImageField label="Foto de portada" value={home.hero_image} onChange={(hero_image) => set({ hero_image })} />
+            <ImageField label="Foto de portada" purpose="share" value={home.hero_image} onChange={(hero_image) => set({ hero_image })} />
             <div className="grid gap-4 sm:grid-cols-2">
               {text('hero_eyebrow', 'Línea superior')}
               {text('hero_side_label', 'Texto vertical lateral')}
@@ -215,7 +215,7 @@ export function PagesContentCard({ pages, onChange }: { pages: SitePages; onChan
           return (
             <Collapsible key={key} title={pageLabels[key]} hint={hero.title || undefined}>
               <div className="space-y-4">
-                <ImageField label="Foto de fondo" value={hero.image} onChange={(image) => setHero(key, { image })} />
+                <ImageField label="Foto de fondo" purpose="share" value={hero.image} onChange={(image) => setHero(key, { image })} />
                 <div className="grid gap-4 sm:grid-cols-3">
                   <Field label="Línea superior" value={hero.eyebrow} onChange={(eyebrow) => setHero(key, { eyebrow })} />
                   <Field label="Título" value={hero.title} onChange={(title) => setHero(key, { title })} />

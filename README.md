@@ -187,6 +187,23 @@ docker compose exec api php artisan test
 docker compose exec -T web npm run build
 ```
 
+## Imágenes subidas (espacio en disco)
+
+Las fotos del panel (productos, equipo, galería, portadas, facturas de compras) se guardan optimizadas para no gastar espacio del servidor ni de las copias:
+
+- **En el navegador** se achican antes de subir (lado mayor 1920 px, WebP), así suben rápido con datos móviles.
+- **En el servidor** (`ImageOptimizer`, con GD) se vuelven a achicar y se les sacan los metadatos (EXIF con la ubicación GPS, etc.), aunque el navegador no haya podido. Lo que se comparte fuera del sitio (portada de WhatsApp, foto de la vista previa de enlaces) sale en JPEG.
+- **Una sola copia por contenido**: el nombre del archivo es el hash de la imagen, así que subir la misma foto dos veces no ocupa el doble.
+- **Limpieza semanal** (domingo 04:00): `app:clean-uploads` borra las fotos que ya nadie usa, por ejemplo las que se reemplazaron o las de registros borrados, si tienen más de 48 h.
+
+```bash
+docker compose exec api php artisan app:clean-uploads --dry-run   # ver qué se borraría
+docker compose exec api php artisan app:optimize-uploads --dry-run # cuánto se ahorra achicando las ya subidas
+docker compose exec api php artisan app:optimize-uploads           # achicarlas (mismo nombre y formato: no cambia ninguna URL)
+```
+
+Variables opcionales: `UPLOADS_MAX_SIDE` (1920), `UPLOADS_QUALITY` (82), `UPLOADS_MAX_KB` (8192), `UPLOADS_ORPHAN_GRACE_HOURS` (48).
+
 ## Configuración y contenido
 
 - **Panel/Admin:** `/admin` (admin) y `/panel` (equipo/admin). La configuración de marca, paleta,

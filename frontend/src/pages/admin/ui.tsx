@@ -187,10 +187,13 @@ export function ImageField({
   label,
   value,
   onChange,
+  purpose = 'general',
 }: {
   label: string
   value: string
   onChange: (value: string) => void
+  /** 'share' para fotos que se ven fuera del sitio (vista previa al compartir un enlace). */
+  purpose?: 'general' | 'share'
 }) {
   const { toast } = useToast()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -200,7 +203,7 @@ export function ImageField({
     if (!file) return
     setUploading(true)
     try {
-      const result = await api.admin.upload(file)
+      const result = await api.admin.upload(file, purpose)
       onChange(result.url)
       toast('Imagen subida.')
     } catch (cause) {

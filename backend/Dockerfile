@@ -4,9 +4,13 @@ FROM php:8.3-cli
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        git unzip libzip-dev default-mysql-client \
-    && docker-php-ext-install pdo_mysql zip \
+        git unzip libzip-dev default-mysql-client libjpeg62-turbo-dev libpng-dev libwebp-dev \
+    && docker-php-ext-configure gd --with-jpeg --with-webp \
+    && docker-php-ext-install pdo_mysql zip gd exif \
     && rm -rf /var/lib/apt/lists/*
+
+# Mismos límites que producción: las fotos se achican al subirlas (ver ImageOptimizer).
+RUN { echo 'upload_max_filesize=8M'; echo 'post_max_size=10M'; echo 'memory_limit=256M'; } > /usr/local/etc/php/conf.d/app.ini
 
 COPY --from=composer /usr/bin/composer /usr/bin/composer
 

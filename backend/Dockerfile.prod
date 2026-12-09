@@ -10,8 +10,9 @@ RUN composer dump-autoload --optimize --classmap-authoritative --no-dev --no-scr
 FROM php:8.3-fpm
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libzip-dev default-mysql-client \
-    && docker-php-ext-install pdo_mysql zip opcache \
+    && apt-get install -y --no-install-recommends libzip-dev default-mysql-client libjpeg62-turbo-dev libpng-dev libwebp-dev \
+    && docker-php-ext-configure gd --with-jpeg --with-webp \
+    && docker-php-ext-install pdo_mysql zip opcache gd exif \
     && rm -rf /var/lib/apt/lists/*
 
 # OPcache para producción: el código no cambia mientras corre el contenedor.

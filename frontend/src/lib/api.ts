@@ -397,10 +397,12 @@ export const api = {
         body: json(payload),
       }),
 
-    upload: async (file: File) => {
+    /** purpose 'share': se ve fuera del sitio (WhatsApp, vista previa de enlaces) y va en JPEG. */
+    upload: async (file: File, purpose: 'general' | 'share' = 'general') => {
       const body = new FormData()
-      body.append('image', await compressImage(file))
-      return request<{ url: string }>('/admin/uploads', { method: 'POST', body })
+      body.append('image', await compressImage(file, { format: purpose === 'share' ? 'jpeg' : 'webp' }))
+      body.append('purpose', purpose)
+      return request<{ url: string; bytes?: number; original_bytes?: number }>('/admin/uploads', { method: 'POST', body })
     },
 
     services: () => request<{ data: AdminService[] }>('/admin/services'),
@@ -697,20 +699,21 @@ export const api = {
       note?: string
       document?: File | null
       items: { product_id: number; quantity: number; unit_cost_cents?: number }[]
-    }) => {
+    }) => (async () => {
       const body = new FormData()
       body.append('document_number', payload.document_number)
       body.append('purchased_at', payload.purchased_at)
       if (payload.supplier) body.append('supplier', payload.supplier)
       if (payload.note) body.append('note', payload.note)
-      if (payload.document) body.append('document', payload.document)
+      // Fotos de facturas: más resolución para que se lea la letra chica. Los PDF van tal cual.
+      if (payload.document) body.append('document', await compressImage(payload.document, { maxSide: 2600 }))
       payload.items.forEach((item, index) => {
         body.append(`items[${index}][product_id]`, String(item.product_id))
         body.append(`items[${index}][quantity]`, String(item.quantity))
         if (item.unit_cost_cents !== undefined) body.append(`items[${index}][unit_cost_cents]`, String(item.unit_cost_cents))
       })
       return request<{ message: string; data: AdminPurchase; price_alerts: PriceAlert[] }>('/admin/purchases', { method: 'POST', body })
-    },
+    })(),
     purchaseDocument: (purchase: { id: number; document_name: string | null }) =>
       download(`/admin/purchases/${purchase.id}/document`, purchase.document_name || `compra-${purchase.id}`),
     coupons: () => request<{ data: AdminCoupon[] }>('/admin/coupons'),

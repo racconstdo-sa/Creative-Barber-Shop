@@ -109,7 +109,7 @@ export function MessageTemplatesCard({ focusKey }: { focusKey?: string | null } 
     if (!file) return
     setUploading(true)
     try {
-      const res = await api.admin.upload(file)
+      const res = await api.admin.upload(file, 'share')
       setCover(res.url)
       toast('Portada subida. Guardá los cambios para usarla.')
     } catch (cause) {
