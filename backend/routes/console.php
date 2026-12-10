@@ -20,3 +20,6 @@ Schedule::command('app:send-review-requests')->hourly();
 Schedule::command('app:expire-deposits')->everyFiveMinutes()->withoutOverlapping();
 // Saludo de cumpleaños (y puntos de regalo si están configurados).
 Schedule::command('app:send-birthday-greetings')->dailyAt('09:00');
+
+// Borra las fotos subidas que ya no usa nada (reemplazadas o de registros borrados).
+Schedule::command('app:clean-uploads')->weeklyOn(0, '04:00')->withoutOverlapping();
