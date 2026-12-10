@@ -247,8 +247,10 @@ export function Book() {
           </ol>
         </div>
 
-        <div className="mt-10 grid gap-10 lg:grid-cols-[1fr_340px]">
-          <div>
+        {/* minmax(0,1fr) y min-w-0: sin esto la tira de 30 días estiraba la columna y la
+            página se desbordaba hacia la derecha (en celular no se veían los horarios). */}
+        <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="min-w-0">
             {step === 1 && (
               <Reveal>
                 <h2 className="font-display text-2xl font-extrabold tracking-tight">¿Qué te vas a hacer?</h2>

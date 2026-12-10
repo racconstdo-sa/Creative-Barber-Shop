@@ -175,7 +175,7 @@ class OrderController extends AdminController
             'user_id' => $order->user_id,
             'type' => 'order.status_changed',
             ...NotificationLogService::customerTarget($order->customer_email, $order->customer_phone),
-            'subject' => "Pedido {$order->code}: {$next}",
+            'subject' => "Pedido {$order->code}: ".MessageTemplates::orderStatus($next),
             'template' => ['order.status_changed', MessageTemplates::orderVars($order) + [
                 'estado_anterior' => MessageTemplates::orderStatus($before), 'estado' => MessageTemplates::orderStatus($next),
             ]],

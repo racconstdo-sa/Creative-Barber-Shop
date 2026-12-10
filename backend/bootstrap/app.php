@@ -43,4 +43,23 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson()
         );
+
+        // Un registro que no existe: mensaje en español en vez de "No query results for model
+        // [App\Models\Order]" (Laravel lo deja pasar aunque APP_DEBUG esté apagado). Un abort(404,
+        // 'texto') propio se respeta.
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\NotFoundHttpException $e, Request $request) {
+            if (! ($request->is('api/*') || $request->expectsJson())) {
+                return null;
+            }
+            $previous = $e->getPrevious();
+            if ($previous instanceof \Illuminate\Database\Eloquent\ModelNotFoundException) {
+                $message = \App\Support\NotFoundMessages::forModel($previous->getModel());
+            } elseif ($e->getMessage() !== '' && ! str_starts_with($e->getMessage(), 'The route ')) {
+                $message = $e->getMessage();
+            } else {
+                $message = 'Esa dirección no existe.';
+            }
+
+            return response()->json(['message' => $message], 404);
+        });
     })->create();
