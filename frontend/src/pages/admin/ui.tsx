@@ -1,5 +1,6 @@
 // Componentes y utilidades compartidos por las pestañas del admin.
 import { forwardRef, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useScrollFade } from '../../lib/useScrollFade'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowDownIcon, ArrowPathIcon, ArrowUpIcon, CheckIcon, ChevronDownIcon, PhotoIcon, XMarkIcon } from '@heroicons/react/24/outline'
@@ -397,6 +398,7 @@ export function SubTabs<K extends string>({ tabs, value, onChange, label }: { ta
   // Marca dónde empiezan las pestañas cuando no están pegadas (la tira en sí se mueve al pegarse).
   const anchorRef = useRef<HTMLDivElement>(null)
   const headerHeight = useHeaderHeight()
+  useScrollFade(listRef, [tabs.length])
 
   // Al cambiar de pestaña en celular, la elegida queda a la vista dentro de la tira.
   useEffect(() => {

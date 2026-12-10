@@ -148,6 +148,12 @@ class MessageTemplates
             'body' => "Pedido nuevo {codigo} de {cliente} por {total}.\n{productos}",
             'cover' => false,
         ],
+        'staff.order_cancelled' => [
+            'label' => 'Pedido cancelado', 'group' => 'Equipo', 'when' => 'Cuando se cancela un pedido (los productos vuelven al stock).',
+            'vars' => ['cliente', 'telefono', 'codigo', 'total', 'productos', 'negocio'],
+            'body' => "{cliente} canceló el pedido {codigo} por {total}. Si ya estaba preparado, volvé a poner los productos en la tienda.\n{productos}",
+            'cover' => false,
+        ],
         'staff.low_stock' => [
             'label' => 'Stock bajo', 'group' => 'Equipo', 'when' => 'Cuando una venta deja un producto en su punto de reorden o sin stock (una vez por cruce).',
             'vars' => ['producto', 'stock', 'minimo', 'negocio'],

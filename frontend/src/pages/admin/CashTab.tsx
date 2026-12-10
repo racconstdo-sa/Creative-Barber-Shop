@@ -94,6 +94,8 @@ export function CashTab() {
 
   const expected = data?.totals.expected_cash_cents ?? 0
   const diff = counted ? toCents(counted) - expected : null
+  // La caja se cierra una sola vez por día (y alcance: todo el studio o un barbero).
+  const closedToday = data?.closings.find((c) => (c.barber_id ?? null) === (barberId ? Number(barberId) : null)) ?? null
 
   return (
     <div className="space-y-5">
@@ -228,6 +230,12 @@ export function CashTab() {
           )}
 
           <Card title="Cierre de caja" description="Contá el efectivo de la caja y anotalo. Queda registrado quién cerró y la diferencia.">
+            {closedToday ? (
+              <p className="border border-emerald-400/30 bg-emerald-400/5 p-3 text-sm text-emerald-200">
+                Caja del {formatDate(date)} cerrada{closedToday.closed_by ? ` por ${closedToday.closed_by}` : ''}
+                {closedToday.created_at ? ` (${formatDateTime(closedToday.created_at)})` : ''}. Se cierra una sola vez por día.
+              </p>
+            ) : (
             <form onSubmit={close} className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-3">
                 <div className="border border-bone/10 p-3">
@@ -247,6 +255,7 @@ export function CashTab() {
                 Cerrar caja del {formatDate(date)}
               </button>
             </form>
+            )}
 
             {data.closings.length > 0 && (
               <div className="mt-5 max-h-60 divide-y divide-bone/10 overflow-y-auto overscroll-contain border-t border-bone/10">

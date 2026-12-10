@@ -413,8 +413,8 @@ function PanelDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
           </div>
         )}
 
-        <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_360px]">
-          <section>
+        <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <section className="min-w-0">
             <div className="flex items-baseline justify-between border-b border-bone/15 pb-3">
               <h2 className="font-display text-xl font-extrabold tracking-tight">
                 {formatLongDate(date)}
@@ -528,7 +528,8 @@ function PanelDashboard({ onLogout }: { onLogout: () => Promise<void> }) {
             )}
           </section>
 
-          <aside className="space-y-4">
+          {/* En el celular, validar el QR va primero: es lo que el barbero hace con el cliente en la silla. */}
+          <aside className="order-first space-y-4 lg:order-none">
             {user?.barber_id ? (
               <label className="flex items-start gap-2 border border-bone/15 p-4 text-xs leading-relaxed text-bone/60">
                 <input

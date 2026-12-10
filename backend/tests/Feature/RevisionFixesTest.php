@@ -84,5 +84,56 @@ class RevisionFixesTest extends TestCase
         $this->getJson('/api/admin/clients/999999')->assertNotFound()->assertJsonPath('message', 'No encontramos ese usuario.');
         $this->getJson('/api/no-existe-esta-ruta')->assertNotFound()->assertJsonPath('message', 'Esa dirección no existe.');
     }
+
+    public function test_cash_closes_only_once_per_day_and_scope(): void
+    {
+        $today = now()->toDateString();
+        $this->postJson('/api/admin/cash/close', ['date' => $today, 'counted_cash_cents' => 0])->assertCreated();
+        $this->postJson('/api/admin/cash/close', ['date' => $today, 'counted_cash_cents' => 500])
+            ->assertStatus(422)->assertJsonPath('errors.counted_cash_cents.0', 'La caja de ese día ya está cerrada.');
+
+        // Cerrar todo el studio no impide el cierre de un barbero (es otro alcance).
+        $barber = \App\Models\Barber::firstOrFail();
+        $this->postJson('/api/admin/cash/close', ['date' => $today, 'barber_id' => $barber->id, 'counted_cash_cents' => 0])->assertCreated();
+        $this->assertSame(2, \App\Models\CashClosing::count());
+    }
+
+    public function test_team_hears_when_a_customer_cancels_an_order(): void
+    {
+        $client = User::where('email', 'cliente@creativebarbershop.test')->firstOrFail();
+        Sanctum::actingAs($client);
+        $code = $this->postJson('/api/orders', [
+            'customer_name' => $client->name, 'customer_phone' => '5555 0004',
+            'items' => [['product_id' => Product::where('slug', 'gorra-creative')->value('id'), 'quantity' => 2]],
+        ])->assertCreated()->json('order.code');
+
+        $this->deleteJson("/api/account/orders/{$code}")->assertOk();
+
+        $alert = NotificationLog::where('type', 'staff.order_cancelled')->sole();
+        $this->assertSame(User::where('email', 'admin@creativebarbershop.test')->value('id'), $alert->user_id);
+        $this->assertStringContainsString($code, $alert->body);
+        $this->assertStringContainsString('2 × Gorra Creative', $alert->body);
+
+        // Si lo cancela el equipo, no se avisa (por defecto).
+        Sanctum::actingAs(User::where('email', 'admin@creativebarbershop.test')->firstOrFail());
+        $order = $this->postJson('/api/orders', [
+            'customer_name' => 'Otro', 'customer_phone' => '5555 0005',
+            'items' => [['product_id' => Product::where('slug', 'gorra-creative')->value('id'), 'quantity' => 1]],
+        ])->assertCreated()->json('order.code');
+        $id = Order::where('code', $order)->value('id');
+        $this->patchJson("/api/admin/orders/{$id}/status", ['status' => 'cancelled'])->assertOk();
+        $this->assertSame(1, NotificationLog::where('type', 'staff.order_cancelled')->count());
+    }
+
+    public function test_existing_products_get_a_reorder_point(): void
+    {
+        Product::query()->update(['reorder_point' => 0]);
+        Product::where('slug', 'pomada-mate')->update(['reorder_point' => 8]);
+
+        (require database_path('migrations/2026_12_10_000001_set_default_reorder_point_on_products.php'))->up();
+
+        $this->assertSame(8, Product::where('slug', 'pomada-mate')->value('reorder_point'));
+        $this->assertSame(0, Product::where('reorder_point', 0)->count());
+    }
 }
 

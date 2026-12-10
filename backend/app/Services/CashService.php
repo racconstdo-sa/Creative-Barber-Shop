@@ -11,6 +11,7 @@ use App\Models\Order;
 use App\Models\Redemption;
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -242,7 +243,33 @@ class CashService
         ];
     }
 
+    /**
+     * Cierra la caja de un día (de todo el studio o de un barbero). Se cierra una sola vez:
+     * un segundo cierre del mismo día duplicaría los números de los reportes.
+     */
     public function close(string $date, int $countedCashCents, ?int $barberId, ?string $notes, User $by): CashClosing
+    {
+        // El lock evita que dos personas cierren a la vez el mismo día.
+        return Cache::lock("cash-close:{$date}:".($barberId ?? 'studio'), 10)->block(5, function () use ($date, $countedCashCents, $barberId, $notes, $by) {
+            if ($this->closingFor($date, $barberId)) {
+                throw ValidationException::withMessages([
+                    'counted_cash_cents' => 'La caja de ese día ya está cerrada.',
+                ]);
+            }
+
+            return $this->createClosing($date, $countedCashCents, $barberId, $notes, $by);
+        });
+    }
+
+    /** Cierre ya hecho de ese día y alcance (todo el studio = sin barbero). */
+    public function closingFor(string $date, ?int $barberId): ?CashClosing
+    {
+        return CashClosing::whereDate('date', $date)
+            ->when($barberId, fn ($q) => $q->where('barber_id', $barberId), fn ($q) => $q->whereNull('barber_id'))
+            ->first();
+    }
+
+    private function createClosing(string $date, int $countedCashCents, ?int $barberId, ?string $notes, User $by): CashClosing
     {
         $summary = $this->daySummary($date, $barberId);
         $expected = (int) $summary['totals']['expected_cash_cents'];

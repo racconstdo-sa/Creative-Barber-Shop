@@ -32,6 +32,7 @@ class NotificationRules
      */
     private const STAFF_RULES = [
         'staff.order_created' => ['permission' => 'orders.manage'],
+        'staff.order_cancelled' => ['permission' => 'orders.manage', 'only_customers' => true],
         'staff.low_stock' => ['permission' => 'catalog.manage'],
         'staff.appointment_created' => ['permission' => 'appointments.manage', 'only_customers' => true],
         'staff.appointment_rescheduled' => ['permission' => 'appointments.manage', 'only_customers' => true],
