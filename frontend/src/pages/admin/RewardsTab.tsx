@@ -32,6 +32,10 @@ export function RewardsTab() {
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState<AdminReward | 'new' | null>(null)
   const [busy, setBusy] = useState<number | null>(null)
+  // Arranca en los activos: los archivados quedan a un clic, sin mezclarse con lo que ven los clientes.
+  const [filter, setFilter] = useState<'active' | 'archived'>('active')
+  const counts = { active: items.filter((r) => r.is_active).length, archived: items.filter((r) => !r.is_active).length }
+  const visible = items.filter((r) => (filter === 'active') === r.is_active)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -100,13 +104,31 @@ export function RewardsTab() {
         />
       )}
 
+      {!loading && items.length > 0 && (
+        <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1" role="group" aria-label="Filtrar premios">
+          {([['active', 'Activos'], ['archived', 'Archivados']] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={filter === key}
+              onClick={() => setFilter(key)}
+              className={`shrink-0 border px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] transition-colors ${filter === key ? 'border-brass bg-brass/10 text-brass' : 'border-bone/15 text-bone/50 hover:border-bone/40 hover:text-bone'}`}
+            >
+              {label} <span className="opacity-60">{counts[key]}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {loading ? (
         <LoadingRows />
       ) : items.length === 0 ? (
         <EmptyState text="Todavía no hay premios configurados." />
+      ) : visible.length === 0 ? (
+        <EmptyState text={filter === 'active' ? 'No hay premios activos: los clientes no tienen nada para canjear.' : 'No hay premios archivados.'} />
       ) : (
         <div className="divide-y divide-bone/10 border-y border-bone/10">
-          {items.map((item) => (
+          {visible.map((item) => (
             <div key={item.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
