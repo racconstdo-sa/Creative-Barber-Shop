@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react'
+import { canAccessAdmin } from '../lib/permissions'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowTopRightOnSquareIcon, BanknotesIcon, BuildingStorefrontIcon, CalendarDaysIcon, ChartBarIcon, ClipboardDocumentListIcon, GiftIcon, PhotoIcon, ScissorsIcon, ShieldCheckIcon, ShoppingBagIcon, StarIcon, TicketIcon, MegaphoneIcon, DocumentTextIcon, TableCellsIcon, UserCircleIcon, UserGroupIcon, UsersIcon, BellIcon, TagIcon } from '@heroicons/react/24/outline'
@@ -160,8 +161,7 @@ export function Admin() {
     )
   }
 
-  const canAccessAdmin = user.role === 'admin' || user.role === 'receptionist' || (user.permissions ?? []).length > 0
-  if (!canAccessAdmin) {
+  if (!canAccessAdmin(user)) {
     return (
       <div className="min-h-screen bg-ink pb-20 pt-28 text-bone">
         <div className="container-x max-w-md">

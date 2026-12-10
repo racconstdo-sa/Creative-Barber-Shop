@@ -20,6 +20,9 @@ describe('canAccessAdmin', () => {
     expect(canAccessAdmin({ role: 'receptionist', permissions: [] })).toBe(true)
     expect(canAccessAdmin({ role: 'barber', permissions: ['reports.view'] })).toBe(true)
     expect(canAccessAdmin({ role: 'barber', permissions: [] })).toBe(false)
+    // Solo el panel del barbero no abre el admin (no tendría ninguna sección).
+    expect(canAccessAdmin({ role: 'barber', permissions: ['barber.panel'] })).toBe(false)
+    expect(canAccessAdmin({ role: 'barber', permissions: ['barber.panel', 'orders.manage'] })).toBe(true)
     expect(canAccessAdmin({ role: 'client', permissions: undefined as never })).toBe(false)
   })
 })

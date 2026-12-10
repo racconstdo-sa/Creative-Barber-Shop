@@ -86,6 +86,15 @@ export function auditActionLabel(action: string): string {
   return text || action
 }
 
+/** Nombre de cada tipo de registro (singular) para la etiqueta de cada fila. */
+const entityLabels: Record<string, string> = {
+  appointment: 'Cita', order: 'Pedido', product: 'Producto', purchase: 'Compra', cash_closing: 'Cierre de caja',
+  closure: 'Día cerrado', setting: 'Configuración', service: 'Servicio', service_category: 'Categoría', barber: 'Barbero',
+  barber_block: 'Bloqueo', gallery: 'Foto', reward: 'Premio', redemption: 'Canje', coupon: 'Cupón', campaign: 'Campaña',
+  package: 'Paquete', customer_package: 'Paquete vendido', gift_card: 'Tarjeta de regalo', review: 'Reseña', user: 'Usuario',
+  role: 'Rol', waitlist: 'Lista de espera', whatsapp: 'WhatsApp',
+}
+
 const entityOptions = [
   { value: '', label: 'Todas' },
   { value: 'appointment', label: 'Citas' },
@@ -185,7 +194,7 @@ export function AuditTab() {
                     <span className="min-w-0">
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-brass">{auditActionLabel(item.action)}</span>
-                        {item.entity_type && <Tag>{item.entity_type}{item.entity_id ? ` #${item.entity_id}` : ''}</Tag>}
+                        {item.entity_type && <Tag>{entityLabels[item.entity_type] ?? item.entity_type}{item.entity_id ? ` #${item.entity_id}` : ''}</Tag>}
                         {item.entity_label && <span className="text-xs text-bone/55">{item.entity_label}</span>}
                       </span>
                       <span className="mt-1 block text-[11px] text-bone/40">

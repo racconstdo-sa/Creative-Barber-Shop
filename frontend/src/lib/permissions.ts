@@ -7,9 +7,14 @@ export function canUseBarberPanel(user: Pick<User, 'role' | 'permissions'>): boo
   return perms.includes('*') || perms.includes('barber.panel')
 }
 
-/** Quién puede abrir /admin: misma regla que usa la página de administración. */
+/**
+ * Quién puede abrir /admin: admin, recepción o quien tenga algún permiso del panel de
+ * administración. Solo `barber.panel` no alcanza: con eso se usa el Panel del día, y en el
+ * admin no tendría ninguna sección (veía errores de "No tenés permiso").
+ */
 export function canAccessAdmin(user: Pick<User, 'role' | 'permissions'>): boolean {
-  return user.role === 'admin' || user.role === 'receptionist' || (user.permissions ?? []).length > 0
+  if (user.role === 'admin' || user.role === 'receptionist') return true
+  return (user.permissions ?? []).some((permission) => permission !== 'barber.panel')
 }
 
 /** Barberos, recepción y administración: ven el menú de cuenta con accesos al panel y al admin. */
