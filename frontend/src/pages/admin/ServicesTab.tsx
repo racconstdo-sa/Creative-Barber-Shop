@@ -77,14 +77,14 @@ export function ServicesTab({ focus }: { focus?: SearchFocus | null } = {}) {
   }, [focus, loading])
 
   const archive = async (item: AdminService) => {
-    if (!window.confirm(`¿Archivar "${item.name}"? Sale de la carta; si tiene turnos futuros, se oculta en vez de borrarse.`)) return
+    if (!window.confirm(`¿Eliminar "${item.name}"? Si tiene citas registradas no se borra: queda oculto, para no perder el historial.`)) return
     setBusy(item.id)
     try {
       const result = await api.admin.deleteService(item.id)
       toast(result.message, 'info')
       await load()
     } catch (cause) {
-      toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos archivar el servicio.', 'error')
+      toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos eliminar el servicio.', 'error')
     } finally {
       setBusy(null)
     }
@@ -157,7 +157,7 @@ export function ServicesTab({ focus }: { focus?: SearchFocus | null } = {}) {
                   </p>
                   <Tag>{item.category?.name ?? 'sin categoría'}</Tag>
                   {item.is_featured && <Tag tone="brass">destacado</Tag>}
-                  {!item.is_active && <Tag>archivado</Tag>}
+                  {!item.is_active && <Tag>oculto</Tag>}
                 </div>
                 <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.12em] text-bone/35">
                   {formatMoney(item.price_cents)} · {item.duration_min} min · orden {item.sort}
@@ -188,7 +188,7 @@ export function ServicesTab({ focus }: { focus?: SearchFocus | null } = {}) {
                   className="inline-flex items-center gap-1.5 border border-red-500/30 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-red-200/70 transition-colors hover:border-red-400 hover:text-red-200 disabled:opacity-40"
                 >
                   <TrashIcon className="h-3.5 w-3.5" />
-                  Archivar
+                  Eliminar
                 </button>
               </div>
             </div>

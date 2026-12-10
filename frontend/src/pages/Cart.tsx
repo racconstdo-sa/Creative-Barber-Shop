@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { PhoneInput } from '../components/PhoneInput'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -27,6 +27,17 @@ export function Cart() {
     customer_phone: user?.phone ?? '',
     customer_email: user?.email ?? '',
   })
+  // La sesión llega después del primer render (al recargar o entrar directo a /carrito):
+  // completa los datos vacíos sin pisar lo que el cliente ya escribió.
+  useEffect(() => {
+    if (!user) return
+    setForm((current) => ({
+      ...current,
+      customer_name: current.customer_name || user.name || '',
+      customer_phone: current.customer_phone || user.phone || '',
+      customer_email: current.customer_email || user.email || '',
+    }))
+  }, [user])
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [couponCode, setCouponCode] = useState('')

@@ -7,7 +7,7 @@ import { canAccessAdmin, canUseBarberPanel } from '../lib/permissions'
 import { Logo } from './Logo'
 import { CartDrawer } from './CartDrawer'
 import { UserMenu } from './UserMenu'
-import { waLink } from '../data/site'
+import { waLink, fillTokens } from '../data/site'
 
 const navItems = [
   { label: 'Servicios', to: '/servicios' },
@@ -90,11 +90,11 @@ function Header() {
         {showNotice && (
           <div className={`${solid ? 'bg-ink text-bone' : 'bg-brass/90 text-ink'} px-4 py-2 text-center text-[11px]`}>
             <div className="container-x flex items-center justify-center gap-3">
-              <span>{site.announcement.text}</span>
+              <span>{fillTokens(site.announcement.text, site)}</span>
               {site.announcement.link_url && site.announcement.link_label && (
-                <a href={site.announcement.link_url} className="underline underline-offset-2">{site.announcement.link_label}</a>
+                <a href={site.announcement.link_url} className="underline underline-offset-2">{fillTokens(site.announcement.link_label, site)}</a>
               )}
-              <button type="button" onClick={() => { sessionStorage.setItem('cn-notice-dismissed', site.announcement.text); setNoticeDismissed(true) }} className="ml-2 opacity-70 hover:opacity-100" aria-label="Cerrar aviso">×</button>
+              <button type="button" onClick={() => { sessionStorage.setItem('cn-notice-dismissed', site.announcement.text); setNoticeDismissed(true) }} className="-my-2 ml-1 inline-flex h-10 w-10 shrink-0 items-center justify-center text-base leading-none opacity-70 hover:opacity-100" aria-label="Cerrar aviso">×</button>
             </div>
           </div>
         )}

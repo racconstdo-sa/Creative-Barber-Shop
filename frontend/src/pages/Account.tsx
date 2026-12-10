@@ -516,9 +516,15 @@ function Dashboard({ onLogout }: { onLogout: () => Promise<void> }) {
                             <p className="font-mono text-[10px] text-ink/45">
                               {formatLongDate(appointment.date)} · {appointment.barber.name}
                             </p>
+                            {/* Una cita cancelada o a la que no vino no es un corte hecho: se aclara. */}
+                            {appointment.status !== 'completed' && (
+                              <span className={`mt-1 inline-block border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] ${statusTone[appointment.status] ?? 'border-ink/20'}`}>
+                                {statusLabel[appointment.status] ?? appointment.status}
+                              </span>
+                            )}
                           </div>
                           <div className="text-right">
-                            <p className="font-mono text-[11px]">{formatMoney(appointment.price_cents)}</p>
+                            <p className={`font-mono text-[11px] ${appointment.status === 'completed' ? '' : 'text-ink/35 line-through'}`}>{formatMoney(appointment.price_cents)}</p>
                             {appointment.points_awarded > 0 && (
                               <p className="font-mono text-[9px] uppercase tracking-[0.1em] text-brass">
                                 +{appointment.points_awarded} pts

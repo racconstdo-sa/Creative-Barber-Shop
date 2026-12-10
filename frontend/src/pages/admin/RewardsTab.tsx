@@ -67,7 +67,7 @@ export function RewardsTab() {
     try {
       await api.admin.updateReward(item.id, { ...item, is_active: !item.is_active })
       await load()
-      toast(item.is_active ? 'Premio archivado.' : 'Premio publicado de nuevo.', 'info')
+      toast('Premio publicado de nuevo.', 'info')
     } catch (cause) {
       toast(cause instanceof ApiError ? cause.firstError() : 'No pudimos actualizar el premio.', 'error')
     } finally {
@@ -122,14 +122,18 @@ export function RewardsTab() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void toggle(item)}
-                  disabled={busy === item.id}
-                  className="border border-bone/20 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-bone/60 transition-colors hover:border-bone hover:text-bone disabled:opacity-40"
-                >
-                  {item.is_active ? 'Ocultar' : 'Publicar'}
-                </button>
+                {/* Archivar y ocultar eran lo mismo (dos botones para una acción): queda
+                    Archivar mientras está publicado y Publicar para volver a mostrarlo. */}
+                {!item.is_active && (
+                  <button
+                    type="button"
+                    onClick={() => void toggle(item)}
+                    disabled={busy === item.id}
+                    className="border border-bone/20 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-bone/60 transition-colors hover:border-bone hover:text-bone disabled:opacity-40"
+                  >
+                    Publicar
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setEditing(item)}
@@ -138,15 +142,17 @@ export function RewardsTab() {
                   <PencilSquareIcon className="h-3.5 w-3.5" />
                   Editar
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void archive(item)}
-                  disabled={busy === item.id}
-                  className="inline-flex items-center gap-1.5 border border-red-500/30 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-red-200/70 transition-colors hover:border-red-400 hover:text-red-200 disabled:opacity-40"
-                >
-                  <TrashIcon className="h-3.5 w-3.5" />
-                  Archivar
-                </button>
+                {item.is_active && (
+                  <button
+                    type="button"
+                    onClick={() => void archive(item)}
+                    disabled={busy === item.id}
+                    className="inline-flex items-center gap-1.5 border border-red-500/30 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-red-200/70 transition-colors hover:border-red-400 hover:text-red-200 disabled:opacity-40"
+                  >
+                    <TrashIcon className="h-3.5 w-3.5" />
+                    Archivar
+                  </button>
+                )}
               </div>
             </div>
           ))}

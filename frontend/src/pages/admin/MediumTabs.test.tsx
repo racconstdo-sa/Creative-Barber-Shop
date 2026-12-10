@@ -136,7 +136,7 @@ describe('Admin › Servicios', () => {
     expect(await screen.findByText('Corte clásico')).toBeInTheDocument()
     expect(screen.queryByText('Cortes')).not.toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: /Archivar/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Eliminar/ }))
     expect(archive).not.toHaveBeenCalled()
 
     await userEvent.click(screen.getByRole('button', { name: /Editar/ }))
