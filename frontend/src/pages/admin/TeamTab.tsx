@@ -249,13 +249,13 @@ export function BarberBlocksPanel({ barbers }: { barbers: Array<Pick<AdminBarber
   return (
     <Card title="Bloqueos y ausencias" description="Bloqueá un día completo o un rango horario para que no aparezca disponible en la reserva.">
       <form onSubmit={submit} className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-        <div className="lg:col-span-1">
-          <p className="mb-1 font-mono text-[9px] uppercase tracking-[0.14em] text-bone/40">Barbero</p>
+        <label className="block lg:col-span-1">
+          <span className="mb-1 block font-mono text-[9px] uppercase tracking-[0.14em] text-bone/40">Barbero</span>
           <select value={draft.barber_id} onChange={(e) => setDraft((d) => ({ ...d, barber_id: e.target.value }))} className="field-light">
             <option value="">Elegí…</option>
             {barbers.map((b) => <option key={b.id} value={String(b.id)}>{b.name}</option>)}
           </select>
-        </div>
+        </label>
         <Field label="Fecha" type="date" value={draft.date} onChange={(v) => setDraft((d) => ({ ...d, date: v }))} required />
         <div className="flex items-end pb-2"><Toggle label="Día completo" checked={draft.full_day} onChange={(v) => setDraft((d) => ({ ...d, full_day: v }))} /></div>
         {!draft.full_day ? (

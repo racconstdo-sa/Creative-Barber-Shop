@@ -8,6 +8,8 @@ describe('configuración del sitio', () => {
     expect(fillTokens('{{name}} en {{city}} desde {{price_from}}', site)).toBe('La Navaja en Antigua desde Q120')
     expect(fillTokens('{{ points_per_quetzal }} pts · {{nada}}', site)).toBe('2 pts · {{nada}}')
     expect(fillTokens('{{photos}} fotos', site, { photos: '8' })).toBe('8 fotos')
+    // Formato nuevo, de una llave; lo desconocido queda tal cual.
+    expect(fillTokens('{name} en {city} · {nada}', site)).toBe('La Navaja en Antigua · {nada}')
   })
 
   it('los valores por defecto no traen datos de ninguna barbería', () => {

@@ -73,7 +73,7 @@ export function Field({
     <label className="block">
       <span className="mb-1.5 block font-mono text-[9px] uppercase tracking-[0.16em] text-bone/40">{label}</span>
       {type === 'date' ? (
-        <DateInput value={value} onChange={onChange} required={required} className="field-light" />
+        <DateInput value={value} onChange={onChange} required={required} className="field-light" ariaLabel={label} />
       ) : type === 'datetime-local' ? (
         <DateTimeInput value={value} onChange={onChange} required={required} className="field-light" />
       ) : type === 'tel' ? (

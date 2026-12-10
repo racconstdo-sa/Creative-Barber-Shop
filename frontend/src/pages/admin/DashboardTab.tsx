@@ -70,7 +70,7 @@ export function DashboardTab({ onEditProduct }: { onEditProduct?: (productId: nu
           <div className="space-y-5">
             <div>
               <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-brass">
-                Stock bajo (≤ {data.alerts.low_stock_threshold})
+                Stock bajo (en o bajo su punto de reorden)
               </p>
               {data.alerts.low_stock.length === 0 ? (
                 <p className="mt-2 text-sm text-bone/45">Sin alertas de inventario.</p>
@@ -80,7 +80,7 @@ export function DashboardTab({ onEditProduct }: { onEditProduct?: (productId: nu
                     <div key={product.id} className="flex items-center justify-between p-2.5 text-sm">
                       <span>{product.name}</span>
                       <span className={`font-mono text-[10px] uppercase ${product.stock === 0 ? 'text-red-300' : 'text-brass'}`}>
-                        Stock {product.stock}
+                        Stock {product.stock}{product.reorder_point ? ` · mín. ${product.reorder_point}` : ''}
                       </span>
                     </div>
                   ))}

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Models\Campaign;
 use App\Services\ClientInsightsService;
+use App\Services\MessageTemplates;
 use App\Services\NotificationLogService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -71,10 +72,14 @@ class InsightsController extends AdminController
             'created_by' => $request->user()->id,
         ]);
 
+        // Mismos datos que los mensajes de Notificaciones: {nombre}, {cliente}, {negocio} y
+        // [tramos opcionales]. {{first_name}} y {{name}} (formato viejo) se siguen aceptando.
+        $template = str_replace(['{{first_name}}', '{{name}}'], ['{nombre}', '{cliente}'], $data['message']);
         foreach ($users as $user) {
-            $first = trim(explode(' ', (string) $user->name)[0]);
-            $body = str_replace(['{{first_name}}', '{{name}}'], [$first, $user->name], $data['message'])
-                ."\n\nSi no querés recibir estos mensajes, desactivalos en Mi cuenta.";
+            $body = MessageTemplates::render('campaign', [
+                'nombre' => MessageTemplates::firstName($user->name),
+                'cliente' => (string) $user->name,
+            ], $template)."\n\nSi no querés recibir estos mensajes, desactivalos en Mi cuenta.";
             $notifications->log([
                 'user_id' => $user->id,
                 'type' => 'campaign',

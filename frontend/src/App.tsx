@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect } from 'react'
+import { PageTitle } from './components/PageTitle'
 import type { ComponentType, ReactNode } from 'react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { Layout } from './components/Layout'
@@ -54,6 +55,7 @@ export default function App() {
   return (
     <>
       <ScrollToTop />
+      <PageTitle />
       <Routes>
         {/* Vuelta del inicio de sesión con Google (ventana aparte, sin el encabezado del sitio). */}
         <Route path="/auth/google" element={<Lazy><GoogleCallback /></Lazy>} />

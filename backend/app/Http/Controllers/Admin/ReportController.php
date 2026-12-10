@@ -184,8 +184,11 @@ class ReportController extends Controller
             'ready' => (clone $orderBase)->where('status', Order::STATUS_READY)->count(),
             'delivered' => (clone $orderBase)->where('status', Order::STATUS_DELIVERED)->count(),
             'cancelled' => (clone $orderBase)->where('status', Order::STATUS_CANCELLED)->count(),
-            'revenue_cents' => (int) (clone $orderBase)->whereIn('status', [Order::STATUS_READY, Order::STATUS_DELIVERED])->sum('total_cents'),
+            // Ingreso = lo cobrado (entregado). Lo listo para retirar todavía no se pagó y puede
+            // cancelarse: va aparte, como "por cobrar".
+            'revenue_cents' => (int) (clone $orderBase)->where('status', Order::STATUS_DELIVERED)->sum('total_cents'),
             'delivered_revenue_cents' => (int) (clone $orderBase)->where('status', Order::STATUS_DELIVERED)->sum('total_cents'),
+            'to_collect_cents' => (int) (clone $orderBase)->where('status', Order::STATUS_READY)->sum('total_cents'),
         ];
 
         $products = \App\Models\Product::query()->get(['id','name','sku','stock','reorder_point','cost_cents','price_cents','is_active']);

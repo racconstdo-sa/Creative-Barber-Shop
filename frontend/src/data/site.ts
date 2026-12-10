@@ -145,12 +145,12 @@ export const defaultAnnouncement: SiteAnnouncement = {
 
 export const defaultLegalContent: SiteLegalContent = {
   aviso: {
-    intro: '{{name}} es un studio de barbería independiente en {{city}}. Este aviso explica quién está detrás del sitio y cómo se usa.',
+    intro: '{name} es un studio de barbería independiente en {city}. Este aviso explica quién está detrás del sitio y cómo se usa.',
     blocks: [
-      { heading: 'Quién está detrás', body: ['{{legal_name}}, con local en {{address}}, {{city}}.', 'Para cualquier consulta escribinos a {{email}} o llamanos al {{phone}}.'] },
+      { heading: 'Quién está detrás', body: ['{legal_name}, con local en {address}, {city}.', 'Para cualquier consulta escribinos a {email} o llamanos al {phone}.'] },
       { heading: 'Uso del sitio', body: ['La información de servicios y precios puede cambiar sin aviso. El precio válido es el que se confirma al momento de reservar y se cobra en el studio.', 'Las imágenes del sitio son de referencia. El corte, el color y el resultado dependen del cabello de cada persona y del criterio del barbero.'] },
-      { heading: 'Propiedad intelectual', body: ['La marca {{name}}, el logotipo, los textos y las fotografías propias son de uso exclusivo del studio. No se pueden reproducir sin autorización escrita.', 'Las fotografías de reemplazo usadas en esta versión de demostración provienen de Unsplash y se usan bajo su licencia libre.'] },
-      { heading: 'Reservas y cancelaciones', body: ['Una reserva confirma una silla y un horario. Si no podés venir, cancelá o reprogramá desde Mi cuenta o por WhatsApp con al menos {{cancellation_hours}} horas de anticipación.', 'Si llegás más de quince minutos tarde, el turno puede acortarse o reprogramarse para no atrasar al siguiente cliente.'] },
+      { heading: 'Propiedad intelectual', body: ['La marca {name}, el logotipo, los textos y las fotografías propias son de uso exclusivo del studio. No se pueden reproducir sin autorización escrita.', 'Las fotografías de reemplazo usadas en esta versión de demostración provienen de Unsplash y se usan bajo su licencia libre.'] },
+      { heading: 'Reservas y cancelaciones', body: ['Una reserva confirma una silla y un horario. Si no podés venir, cancelá o reprogramá desde Mi cuenta o por WhatsApp con al menos {cancellation_hours} horas de anticipación.', 'Si llegás más de quince minutos tarde, el turno puede acortarse o reprogramarse para no atrasar al siguiente cliente.'] },
     ],
   },
   privacidad: {
@@ -158,15 +158,15 @@ export const defaultLegalContent: SiteLegalContent = {
     blocks: [
       { heading: 'Qué datos guardamos', body: ['Nombre, teléfono y correo cuando reservás o creás una cuenta. Si además comprás productos, guardamos el detalle del pedido.', 'Del historial de cortes guardamos servicio, barbero, fecha, monto y los puntos acreditados. No guardamos datos de tarjetas: los pagos se hacen en el studio.'] },
       { heading: 'Para qué los usamos', body: ['Para confirmar y recordar tu turno, avisarte si algo cambia y llevar el saldo de puntos.', 'Para responderte por WhatsApp o correo cuando nos escribís. No vendemos ni compartimos tus datos con terceros para publicidad.'] },
-      { heading: 'Cuánto tiempo', body: ['Los datos de cuenta se conservan mientras la cuenta esté activa. El historial de puntos se guarda por dos años para poder resolver reclamos.', 'Podés pedir la eliminación de tu cuenta escribiendo a {{email}}. Los turnos ya realizados se conservan de forma agregada por obligación contable.'] },
+      { heading: 'Cuánto tiempo', body: ['Los datos de cuenta se conservan mientras la cuenta esté activa. El historial de puntos se guarda por dos años para poder resolver reclamos.', 'Podés pedir la eliminación de tu cuenta escribiendo a {email}. Los turnos ya realizados se conservan de forma agregada por obligación contable.'] },
       { heading: 'Cookies y almacenamiento local', body: ['Este sitio usa el almacenamiento local del navegador para mantener tu sesión, tu carrito y tus preferencias. No usamos cookies de publicidad.', 'Podés borrar esos datos desde la configuración de tu navegador; eso cerrará tu sesión y vaciará el carrito.'] },
-      { heading: 'Tus derechos', body: ['Podés pedir acceso, corrección o eliminación de tus datos escribiendo a {{email}}. Te respondemos en un plazo razonable.'] },
+      { heading: 'Tus derechos', body: ['Podés pedir acceso, corrección o eliminación de tus datos escribiendo a {email}. Te respondemos en un plazo razonable.'] },
     ],
   },
   terminos: {
-    intro: 'El programa de puntos de {{name}} premia a quien vuelve. Estas son las reglas, cortas y claras.',
+    intro: 'El programa de puntos de {name} premia a quien vuelve. Estas son las reglas, cortas y claras.',
     blocks: [
-      { heading: 'Cómo se ganan', body: ['Ganás {{points_per_quetzal}} punto(s) por cada quetzal pagado en servicios del studio. Un corte de Q150 suma {{points_example_150}} puntos.', 'Los puntos se acreditan cuando el barbero valida el QR del turno desde el panel. Si reservaste sin cuenta, el turno no suma puntos.', 'Las compras de productos no generan puntos. Las promociones o descuentos se aplican antes del cálculo.'] },
+      { heading: 'Cómo se ganan', body: ['Ganás {points_per_quetzal} punto(s) por cada quetzal pagado en servicios del studio. Un corte de Q150 suma {points_example_150} puntos.', 'Los puntos se acreditan cuando el barbero valida el QR del turno desde el panel. Si reservaste sin cuenta, el turno no suma puntos.', 'Las compras de productos no generan puntos. Las promociones o descuentos se aplican antes del cálculo.'] },
       { heading: 'Cómo se canjean', body: ['En Mi cuenta → Canjes elegís un premio y se descuentan los puntos. Te damos un código que mostrás en el studio.', 'Los canjes vencen a los 30 días de emitidos. No son acumulables con otras promociones ni canjeables por efectivo.', 'Un mismo turno no puede usar dos canjes a la vez. El canje se marca como usado cuando el barbero lo valida.'] },
       { heading: 'Vigencia y cambios', body: ['Los puntos no vencen mientras la cuenta esté activa y haya al menos una visita en los últimos doce meses.', 'Podemos ajustar el valor de los premios o las reglas del programa. Los cambios no afectan canjes ya emitidos.', 'Si detectamos uso indebido (códigos duplicados, cuentas falsas o validaciones sin servicio), podemos anular los puntos y suspender la cuenta.'] },
     ],
@@ -399,7 +399,10 @@ export function toSiteConfig(settings: SiteSettings): SiteConfig {
   }
 }
 
-/** Reemplaza tokens como {{name}} o {{price_from}} por los datos de la configuración. */
+/**
+ * Reemplaza datos como {name} o {price_from} por los de la configuración. Acepta también el
+ * formato viejo con doble llave ({{name}}), así los textos ya guardados siguen andando.
+ */
 export function fillTokens(text: string, site: SiteConfig, extra: Record<string, string> = {}): string {
   const values: Record<string, string> = {
     ...extra,
@@ -416,7 +419,7 @@ export function fillTokens(text: string, site: SiteConfig, extra: Record<string,
     points_per_quetzal: String(site.pointsPerQuetzal),
     cancellation_hours: String(site.cancellationHours),
   }
-  return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (match, key: string) => values[key] ?? match)
+  return text.replace(/\{\{\s*(\w+)\s*\}\}|\{(\w+)\}/g, (match, doubled: string | undefined, single: string | undefined) => values[(doubled ?? single) as string] ?? match)
 }
 
 export const nav = [

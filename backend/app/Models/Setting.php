@@ -41,7 +41,7 @@ class Setting extends Model
 
     /**
      * Campos de texto de la página principal (Admin > Marca y contacto > Página principal).
-     * Clave => largo máximo. Los textos aceptan tokens como {{name}} o {{price_from}}.
+     * Clave => largo máximo. Los textos aceptan tokens como {name} o {price_from}.
      */
     public const HOME_TEXT_FIELDS = [
         'hero_image' => 500,
@@ -105,16 +105,16 @@ class Setting extends Model
         return [
             'buttons' => self::HOME_BUTTONS,
             'hero_image' => '/media/hero.jpg',
-            'hero_eyebrow' => 'Barbería · Zona 4 · {{city}}',
+            'hero_eyebrow' => 'Barbería · Zona 4 · {city}',
             'hero_title' => "Corte limpio,\nactitud.",
-            'hero_text' => 'Cortes desde {{price_from}}. En línea elegís barbero, servicio y hora.',
-            'hero_badges' => ['Abierto los 7 días', 'Cuatro barberos de casa', '{{address}}'],
+            'hero_text' => 'Cortes desde {price_from}. En línea elegís barbero, servicio y hora.',
+            'hero_badges' => ['Abierto los 7 días', 'Cuatro barberos de casa', '{address}'],
             'hero_side_label' => 'Zona 4 — Guatemala',
-            'marquee' => ['Abierto 7 días', 'Reservá en línea', 'Cortes desde {{price_from}}', 'Zona 4 · {{city}}', 'Puntos por cada corte'],
+            'marquee' => ['Abierto 7 días', 'Reservá en línea', 'Cortes desde {price_from}', 'Zona 4 · {city}', 'Puntos por cada corte'],
             'studio_image' => '/media/studio.jpg',
             'studio_label' => 'El studio',
             'studio_title' => "Invertí en tu pelo.\nLo usás todos los días.",
-            'studio_body' => '{{name}} es una barbería de barrio en la 9 avenida: concreto, plantas, música baja y cuatro barberos que se toman tu corte tan en serio como vos tu semana. Venís, te sentás y salís siendo tu mejor versión.',
+            'studio_body' => '{name} es una barbería de barrio en la 9 avenida: concreto, plantas, música baja y cuatro barberos que se toman tu corte tan en serio como vos tu semana. Venís, te sentás y salís siendo tu mejor versión.',
             'studio_badge_title' => 'desde 2018',
             'studio_badge_text' => 'misma esquina, misma obsesión',
             'studio_stats' => [
@@ -132,7 +132,7 @@ class Setting extends Model
             'team_title' => 'Elegí tu silla',
             'team_description' => 'Cuatro estilos distintos, una misma obsesión por el detalle. Al reservar, elegís con quién.',
             'shop_label' => 'Tienda',
-            'shop_title' => '{{short_name}}, puesto',
+            'shop_title' => '{short_name}, puesto',
             'shop_description' => 'Lo que usa el equipo y lo que usamos en la silla. Se consigue en el studio o se pide acá y se recoge.',
             'location_label' => 'La dirección',
             'location_title' => "Nos vemos\nen el shop",
@@ -146,8 +146,8 @@ class Setting extends Model
             'cta_label' => 'Última llamada',
             'cta_title' => "Reservá\ntu silla",
             'cta_script' => 'hoy',
-            'cta_watermark' => '{{short_name}}',
-            'cta_note' => '{{points_per_quetzal}} punto(s) por quetzal · Canjeá premios en el studio · {{instagram_handle}}',
+            'cta_watermark' => '{short_name}',
+            'cta_note' => '{points_per_quetzal} punto(s) por quetzal · Canjeá premios en el studio · {instagram_handle}',
         ];
     }
 
@@ -178,7 +178,7 @@ class Setting extends Model
                 ],
                 'shop' => [
                     'eyebrow' => 'La tienda del studio',
-                    'title' => '{{short_name}},',
+                    'title' => '{short_name},',
                     'script' => 'puesto',
                     'description' => 'Lo que usamos en la silla y lo que usa el equipo. Sin tienda en línea complicada: pedís acá y lo recogés en el studio.',
                     'image' => '/media/interior-detail.jpg',
@@ -220,7 +220,7 @@ class Setting extends Model
                 ['title' => 'Lo preparamos', 'text' => 'Te escribimos por WhatsApp cuando esté listo para recoger.'],
                 ['title' => 'Lo recogés', 'text' => 'En la 9 avenida, en horario del studio. Pagás al retirar.'],
             ],
-            'gallery_footer' => 'Vol. 01 · {{photos}} fotos · Zona 4, {{city}}',
+            'gallery_footer' => 'Vol. 01 · {photos} fotos · Zona 4, {city}',
             'booking_title' => 'Nos vemos',
             'booking_script' => 'en el shop',
         ];

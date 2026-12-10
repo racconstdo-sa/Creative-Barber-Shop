@@ -77,7 +77,7 @@ export function ContentTab() {
     <form onSubmit={save} className="space-y-6">
       <SectionHeader
         title="Contenido y avisos"
-        description="Editá los textos legales y el aviso del sitio. Podés usar tokens: {{name}}, {{legal_name}}, {{email}}, {{phone}}, {{address}}, {{city}}, {{cancellation_hours}}, {{points_per_quetzal}}."
+        description="Editá los textos legales y el aviso del sitio. Podés usar tokens: {name}, {legal_name}, {email}, {phone}, {address}, {city}, {cancellation_hours}, {points_per_quetzal}."
       />
 
       <SubTabs label="Secciones de contenido" value={section} onChange={setSection} tabs={contentSections.map((t) => ({ key: t.key, label: t.label, dirty: dirty[t.key] }))} />

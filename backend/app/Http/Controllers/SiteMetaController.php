@@ -81,13 +81,16 @@ class SiteMetaController extends Controller
         $name = trim((string) ($site['name'] ?? '')) ?: (string) config('app.name');
         $base = $this->siteUrl();
         $path = '/'.ltrim($path, '/');
-        $tokens = fn (string $t) => strtr($t, [
-            '{{name}}' => $name,
-            '{{short_name}}' => (string) ($site['short_name'] ?? $name),
-            '{{city}}' => (string) ($site['city'] ?? ''),
-            '{{address}}' => (string) ($site['address'] ?? ''),
-            '{{price_from}}' => (string) ($site['price_from'] ?? ''),
-        ]);
+        // {dato} o, en textos viejos, {{dato}}.
+        $values = [
+            'name' => $name,
+            'short_name' => (string) ($site['short_name'] ?? $name),
+            'city' => (string) ($site['city'] ?? ''),
+            'address' => (string) ($site['address'] ?? ''),
+            'price_from' => (string) ($site['price_from'] ?? ''),
+        ];
+        $tokens = fn (string $t) => preg_replace_callback('/\{\{\s*(\w+)\s*\}\}|\{(\w+)\}/',
+            fn ($m) => $values[($m[1] ?? '') !== '' ? $m[1] : ($m[2] ?? '')] ?? $m[0], $t) ?? $t;
 
         $map = [
             '/servicios' => 'services', '/equipo' => 'team', '/tienda' => 'shop',

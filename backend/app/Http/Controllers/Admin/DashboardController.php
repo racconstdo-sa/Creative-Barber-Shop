@@ -65,9 +65,10 @@ class DashboardController extends Controller
             'cancelled' => Order::where('status', Order::STATUS_CANCELLED)->count(),
         ];
 
-        $lowStockThreshold = max(0, (int) $request->query('low_stock_threshold', 5));
+        // Mismo criterio que Tienda, Reportes y el aviso al equipo: el punto de reorden de cada producto.
         $lowStockProducts = Product::where('is_active', true)
-            ->where('stock', '<=', $lowStockThreshold)
+            ->whereNull('archived_at')
+            ->whereColumn('stock', '<=', 'reorder_point')
             ->orderBy('stock')
             ->orderBy('name')
             ->limit(20)
@@ -127,7 +128,6 @@ class DashboardController extends Controller
                 'clients' => $clientsCount,
             ],
             'alerts' => [
-                'low_stock_threshold' => $lowStockThreshold,
                 'low_stock' => $lowStockProducts,
                 'price_alerts' => $priceAlerts,
                 'pending_orders' => $pendingOrders,

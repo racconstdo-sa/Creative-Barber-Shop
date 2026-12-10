@@ -25,7 +25,7 @@ describe('Admin › Resumen', () => {
         orders: { pending: 2, ready: 1 }, points_awarded_today: 80, points_awarded_week: 300, points_redeemed_week: 0, clients: 40, redemptions_pending: 0,
         appointments_week: { total: 30, completed: 20, no_show: 1 }, revenue_week_cents: 200000,
       },
-      alerts: { low_stock_threshold: 5, low_stock: [{ id: 1, name: 'Pomada', stock: 2 }], price_alerts: [], pending_orders: [{ code: 'CB-P-1', customer_name: 'Marta', status: 'pending', total_cents: 5000 }] },
+      alerts: { low_stock: [{ id: 1, name: 'Pomada', stock: 2 }], price_alerts: [], pending_orders: [{ code: 'CB-P-1', customer_name: 'Marta', status: 'pending', total_cents: 5000 }] },
       today: { upcoming: [{ id: 1, code: 'CB-1', start_time: '10:00', customer_name: 'Luis', status: 'confirmed', service: { name: 'Corte' }, barber: { name: 'Diego' } }], recent_checkins: [] },
     } as never)
     renderApp(<DashboardTab />, '/admin')
