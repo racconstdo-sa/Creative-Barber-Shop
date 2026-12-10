@@ -64,4 +64,25 @@ class RevisionFixesTest extends TestCase
         $this->assertSame(10000, $orders['revenue_cents']);
         $this->assertSame(5000, $orders['to_collect_cents']);
     }
+
+    public function test_order_status_subject_is_in_spanish(): void
+    {
+        $code = $this->postJson('/api/orders', [
+            'customer_name' => 'Ana', 'customer_phone' => '5555 1234', 'customer_email' => 'ana@example.com',
+            'items' => [['product_id' => Product::where('slug', 'pomada-mate')->value('id'), 'quantity' => 1]],
+        ])->assertCreated()->json('order.code');
+        $order = Order::where('code', $code)->firstOrFail();
+
+        $this->patchJson("/api/admin/orders/{$order->id}/status", ['status' => 'ready'])->assertOk();
+
+        $this->assertSame("Pedido {$code}: listo para retirar", NotificationLog::where('type', 'order.status_changed')->sole()->subject);
+    }
+
+    public function test_missing_records_answer_in_spanish(): void
+    {
+        $this->getJson('/api/orders/NO-EXISTE')->assertNotFound()->assertExactJson(['message' => 'No encontramos ese pedido. Revisá el código.']);
+        $this->getJson('/api/admin/clients/999999')->assertNotFound()->assertJsonPath('message', 'No encontramos ese usuario.');
+        $this->getJson('/api/no-existe-esta-ruta')->assertNotFound()->assertJsonPath('message', 'Esa dirección no existe.');
+    }
 }
+
