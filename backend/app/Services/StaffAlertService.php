@@ -32,6 +32,21 @@ class StaffAlertService
         ], 'order', $order->id, ['code' => $order->code]);
     }
 
+    /** Por defecto solo cuando cancela el cliente: si lo cancela el equipo, el equipo ya lo sabe. */
+    public function orderCancelled(Order $order): void
+    {
+        $actor = auth('sanctum')->user();
+        if ($actor instanceof User && $actor->isStaff() && (NotificationRules::rule('staff.order_cancelled')['only_customers'] ?? true)) {
+            return;
+        }
+        $order->loadMissing('items');
+
+        $this->send('staff.order_cancelled', 'Pedido cancelado · '.$order->code, MessageTemplates::orderVars($order) + [
+            'telefono' => Phone::format($order->customer_phone) ?? (string) $order->customer_phone,
+            'productos' => $order->items->map(fn ($item) => "• {$item->quantity} × {$item->name}")->implode("\n"),
+        ], 'order', $order->id, ['code' => $order->code]);
+    }
+
     /** Solo cuando la venta cruza el punto de reorden o deja el producto en cero, no en cada venta. */
     public function stockChanged(Product $product, int $before, int $after): void
     {

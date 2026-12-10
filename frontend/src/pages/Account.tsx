@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useScrollFade } from '../lib/useScrollFade'
 import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
@@ -100,6 +101,13 @@ function Dashboard({ onLogout }: { onLogout: () => Promise<void> }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [rescheduling, setRescheduling] = useState<Appointment | null>(null)
   const tabsRef = useRef<HTMLDivElement>(null)
+  useScrollFade(tabsRef, [loading, user?.id])
+  // En el celular la pestaña elegida queda a la vista dentro de la tira.
+  useEffect(() => {
+    const list = tabsRef.current
+    const active = list?.querySelector<HTMLElement>('[aria-selected="true"]')
+    if (list && active) list.scrollLeft = active.offsetLeft - (list.clientWidth - active.clientWidth) / 2
+  }, [tab])
   const [birthday, setBirthday] = useState(user?.birthday ?? '')
   useEffect(() => setBirthday(user?.birthday ?? ''), [user?.birthday])
 

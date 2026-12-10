@@ -183,6 +183,13 @@ class OrderController extends AdminController
             'related_id' => $order->id,
             'meta' => ['code' => $order->code, 'from' => $before, 'to' => $next],
         ]);
+        if ($next === Order::STATUS_CANCELLED) {
+            try {
+                app(\App\Services\StaffAlertService::class)->orderCancelled($order);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
 
         return response()->json([
             'message' => 'Estado del pedido actualizado.',

@@ -279,6 +279,11 @@ class AccountController extends Controller
             'related_id' => $order->id,
             'meta' => ['code' => $order->code],
         ]);
+        try {
+            app(\App\Services\StaffAlertService::class)->orderCancelled($order);
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         return response()->json([
             'message' => 'Pedido cancelado. El stock volvió a la tienda.',
