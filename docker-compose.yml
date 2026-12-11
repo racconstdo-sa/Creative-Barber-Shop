@@ -73,7 +73,7 @@ services:
       - /var/www/vendor
     restart: unless-stopped
 
-  # WhatsApp (whatsapp-web.js): solo lo llama la API por la red interna, sin puerto publicado.
+  # WhatsApp (Baileys, sin navegador): solo lo llama la API por la red interna, sin puerto publicado.
   whatsapp:
     build:
       context: ./whatsapp
@@ -88,7 +88,6 @@ services:
       WA_MAX_PER_DAY: ${WA_MAX_PER_DAY:-250}
     volumes:
       - whatsapp_data:/data
-    shm_size: 512mb
     restart: unless-stopped
 
   web:

@@ -146,16 +146,19 @@ services:
     # Deja terminar el envío en curso antes de cortar en un deploy.
     stop_grace_period: 60s
 
-  # WhatsApp (whatsapp-web.js), sin puerto publicado. Avisa a la API a través de web.
+  # WhatsApp (Baileys, sin navegador), sin puerto publicado. Avisa a la API a través de web.
   whatsapp:
     build:
       context: ./whatsapp
     image: creative-barber-shop/whatsapp:prod
     restart: unless-stopped
+    # Avisa a la API a través de web: que exista antes de mandar el primer aviso.
+    depends_on:
+      - web
     logging: *logging
-    # Chromium puede crecer sin control: con el tope, se reinicia este servicio
-    # en vez de quitarle memoria a MySQL. Ajustable con WHATSAPP_MEM_LIMIT en .env.
-    mem_limit: ${WHATSAPP_MEM_LIMIT:-1536m}
+    # Baileys usa ~100 MB; el tope evita que un problema le quite memoria a MySQL.
+    # Ajustable con WHATSAPP_MEM_LIMIT en .env.
+    mem_limit: ${WHATSAPP_MEM_LIMIT:-384m}
     stop_grace_period: 30s
     # Cualquier respuesta HTTP (incluido 401 sin token) = el servidor está vivo.
     healthcheck:
@@ -173,7 +176,6 @@ services:
       WA_MAX_PER_DAY: ${WA_MAX_PER_DAY:-250}
     volumes:
       - whatsapp_data:/data
-    shm_size: 512mb
 
   web:
     build:
