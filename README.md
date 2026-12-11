@@ -428,10 +428,10 @@ inicial del apellido.
 ## WhatsApp
 
 Los avisos salen desde el WhatsApp de la barbería, vinculado como un dispositivo más (como WhatsApp
-Web). Lo hace el servicio `whatsapp` (carpeta `whatsapp/`, Node + whatsapp-web.js), que corre al lado
+Web). Lo hace el servicio `whatsapp` (carpeta `whatsapp/`, Node + Baileys, sin navegador), que corre al lado
 de la API sin puerto publicado.
 
-1. Levantá todo con `docker compose up -d --build` (la primera vez descarga Chromium).
+1. Levantá todo con `docker compose up -d --build`. Si venías de la versión con whatsapp-web.js, hay que volver a escanear el QR una vez.
 2. Entrá a **Admin → Notificaciones**. La tarjeta *WhatsApp* muestra un código QR.
 3. En el teléfono: WhatsApp › Dispositivos vinculados › Vincular un dispositivo, y escaneá el código.
 4. Al quedar *Conectado*, los avisos empiezan a salir. La sesión se guarda en el volumen

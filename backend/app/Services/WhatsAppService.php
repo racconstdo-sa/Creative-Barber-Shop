@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
 /**
- * Habla con el servicio interno de WhatsApp (carpeta whatsapp/, whatsapp-web.js).
+ * Habla con el servicio interno de WhatsApp (carpeta whatsapp/, Baileys).
  *
  * El número se vincula escaneando un QR desde Admin › Notificaciones. El servicio no
  * manda al instante: encola los mensajes y los suelta de a uno con una pausa al azar

@@ -1,4 +1,5 @@
-// Servicio interno de WhatsApp (whatsapp-web.js). Solo escucha en la red de Docker;
+// Servicio interno de WhatsApp (Baileys: WebSocket directo, sin navegador). Solo escucha
+// en la red de Docker;
 // el backend lo llama con el token compartido (cabecera X-Whatsapp-Token).
 //
 //   GET  /status                   → { status, qr, me, queue }
@@ -16,15 +17,27 @@ import fs from 'node:fs'
 import crypto from 'node:crypto'
 import express from 'express'
 import QRCode from 'qrcode'
-import wweb from 'whatsapp-web.js'
-
-const { Client, LocalAuth, MessageMedia } = wweb
+import pino from 'pino'
+import {
+  makeWASocket, useMultiFileAuthState, makeCacheableSignalKeyStore,
+  DisconnectReason, Browsers, jidNormalizedUser,
+} from 'baileys'
 
 const TOKEN = process.env.WHATSAPP_TOKEN ?? ''
 const WEBHOOK_URL = process.env.WEBHOOK_URL ?? ''
 const PORT = Number(process.env.PORT ?? 3000)
 const DATA_DIR = process.env.DATA_DIR ?? '/data'
 const QUEUE_FILE = `${DATA_DIR}/queue.json`
+// Credenciales de la sesión vinculada (Baileys). La carpeta "session" anterior era
+// de whatsapp-web.js y no sirve: al cambiar de librería hay que volver a escanear el QR.
+const AUTH_DIR = `${DATA_DIR}/auth`
+// Perfil de Chromium de la versión anterior (whatsapp-web.js): ya no sirve y ocupa espacio.
+if (fs.existsSync(`${DATA_DIR}/session`)) {
+  try {
+    fs.rmSync(`${DATA_DIR}/session`, { recursive: true, force: true })
+    console.log('Se borró la sesión vieja de whatsapp-web.js: hay que escanear el QR otra vez.')
+  } catch (e) { console.warn('No se pudo borrar la sesión vieja:', e.message) }
+}
 // Las fotos se guardan aparte (una vez por contenido) para no inflar la cola.
 const MEDIA_DIR = `${DATA_DIR}/media`
 fs.mkdirSync(MEDIA_DIR, { recursive: true })
@@ -45,12 +58,13 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const randomDelay = () => MIN_DELAY + Math.floor(Math.random() * (MAX_DELAY - MIN_DELAY + 1))
 
 const state = { status: 'starting', qr: null, me: null }
-let client
+let sock = null
+const logger = pino({ level: process.env.WA_LOG_LEVEL ?? 'warn' })
 
 // ── Aviso al backend ────────────────────────────────────────────────────────
 async function report(payload) {
   if (!WEBHOOK_URL) return
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  for (let attempt = 1; attempt <= 6; attempt++) {
     try {
       const res = await fetch(WEBHOOK_URL, {
         method: 'POST',
@@ -63,7 +77,7 @@ async function report(payload) {
     } catch (e) {
       console.error('No se pudo avisar al backend:', e.message)
     }
-    await sleep(3000 * attempt)
+    await sleep(3000 * attempt) // 3, 6, 9… s: aguanta ~1 minuto a que el backend arranque
   }
 }
 
@@ -110,25 +124,36 @@ function waitForLimits(now) {
   return wait
 }
 
+// Mensajes enviados recientes: WhatsApp a veces pide reenviarlos (el teléfono del
+// cliente no pudo descifrarlos) y Baileys los busca aquí con getMessage.
+const sentMessages = new Map()
+function rememberSent(msg) {
+  if (!msg?.key?.id || !msg.message) return
+  sentMessages.set(msg.key.id, msg.message)
+  if (sentMessages.size > 500) sentMessages.delete(sentMessages.keys().next().value)
+}
+
 async function deliver(item) {
-  const id = await client.getNumberId(item.to)
-  if (!id) {
+  const [found] = (await sock.onWhatsApp(item.to)) ?? []
+  if (!found?.exists) {
     const error = new Error(`El número +${item.to} no tiene WhatsApp.`)
     error.permanent = true
     throw error
   }
+  const jid = found.jid
   // Escribir "como una persona": marca de escribiendo y una pausa según el largo.
   try {
-    const chat = await client.getChatById(id._serialized)
-    await chat.sendStateTyping()
+    await sock.presenceSubscribe(jid)
+    await sock.sendPresenceUpdate('composing', jid)
     await sleep(Math.min(1500 + item.message.length * 35, 7000))
-    await chat.clearState()
+    await sock.sendPresenceUpdate('paused', jid)
   } catch { /* si no se puede mostrar "escribiendo" se manda igual */ }
-  const media = loadImage(item.image)
-  const sent = media
-    ? await client.sendMessage(id._serialized, media, { caption: item.message })
-    : await client.sendMessage(id._serialized, item.message)
-  return sent?.id?._serialized ?? null
+  const image = loadImage(item.image)
+  const sent = image
+    ? await sock.sendMessage(jid, { image: image.bytes, mimetype: image.mimetype, caption: item.message })
+    : await sock.sendMessage(jid, { text: item.message })
+  rememberSent(sent)
+  return sent?.key?.id ?? null
 }
 
 /** Guarda la foto y devuelve su referencia para la cola, o null si no sirve. */
@@ -145,8 +170,7 @@ function storeImage(image) {
 function loadImage(ref) {
   if (!ref?.file) return null
   try {
-    const data = fs.readFileSync(`${MEDIA_DIR}/${ref.file}`).toString('base64')
-    return new MessageMedia(ref.mimetype, data, ref.filename)
+    return { bytes: fs.readFileSync(`${MEDIA_DIR}/${ref.file}`), mimetype: ref.mimetype }
   } catch (e) {
     console.warn('No se encontró la foto, sale solo el texto:', e.message)
     return null
@@ -199,66 +223,102 @@ async function worker() {
   }
 }
 
-// ── Cliente de WhatsApp ─────────────────────────────────────────────────────
-/**
- * Chromium deja un candado en el perfil (SingletonLock) con el nombre del contenedor.
- * Al recrear el contenedor el nombre cambia y se niega a abrir la sesión guardada;
- * como en cada contenedor corre un solo Chromium, se borra antes de arrancar.
- */
-function clearProfileLocks(dir) {
-  let entries = []
-  try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return }
-  for (const entry of entries) {
-    const path = `${dir}/${entry.name}`
-    if (entry.name.startsWith('Singleton')) {
-      try { fs.rmSync(path, { force: true }) } catch { /* se intenta igual */ }
-    } else if (entry.isDirectory() && !entry.isSymbolicLink()) {
-      if (entry.name.startsWith('session')) clearProfileLocks(path)
-    }
-  }
-}
+// ── Cliente de WhatsApp (Baileys) ───────────────────────────────────────────
+let generation = 0 // cada socket nuevo invalida los eventos del anterior
+let reconnectTimer = null
+let failures = 0
 
-function start() {
-  clearProfileLocks(`${DATA_DIR}/session`)
-  client = new Client({
-    authStrategy: new LocalAuth({ dataPath: `${DATA_DIR}/session` }),
-    puppeteer: {
-      executablePath: process.env.CHROMIUM_PATH ?? '/usr/bin/chromium',
-      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--no-first-run', '--no-default-browser-check'],
-    },
-  })
-  client.on('qr', async (qr) => {
-    state.qr = await QRCode.toDataURL(qr, { margin: 1, width: 320 })
-    setStatus('qr_pending')
-  })
-  client.on('authenticated', () => setStatus('starting', { qr: null }))
-  client.on('ready', () => {
-    nextSendAt = Date.now() + 5000 // un respiro antes del primer envío
-    setStatus('connected', { qr: null, me: { number: client.info?.wid?.user ?? null, name: client.info?.pushname ?? null } })
-  })
-  client.on('auth_failure', (m) => {
-    console.error('Falló la autenticación:', m)
-    setStatus('disconnected', { qr: null, me: null })
-    restart()
-  })
-  client.on('disconnected', (reason) => {
-    console.warn('Desconectado:', reason)
-    setStatus('disconnected', { qr: null, me: null })
-    restart()
-  })
-  client.initialize().catch((e) => {
+function scheduleStart(delay) {
+  clearTimeout(reconnectTimer)
+  reconnectTimer = setTimeout(() => { start().catch((e) => {
     console.error('No arrancó WhatsApp:', e.message)
     setStatus('disconnected', { qr: null })
-    restart(15000)
-  })
+    scheduleStart(15000)
+  }) }, delay)
 }
 
-let restarting = false
-async function restart(delay = 5000) {
-  if (restarting) return
-  restarting = true
-  try { await client?.destroy() } catch { /* ya estaba cerrado */ }
-  setTimeout(() => { restarting = false; setStatus('starting'); start() }, delay)
+function closeSocket() {
+  generation++
+  const old = sock
+  sock = null
+  try { old?.ev.removeAllListeners() } catch { /* nada */ }
+  try { old?.end(undefined) } catch { /* ya estaba cerrado */ }
+}
+
+function wipeAuth() {
+  try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }) } catch (e) { console.warn('No se pudo borrar la sesión:', e.message) }
+}
+
+async function start() {
+  closeSocket()
+  const gen = generation
+  fs.mkdirSync(AUTH_DIR, { recursive: true })
+  const { state: auth, saveCreds } = await useMultiFileAuthState(AUTH_DIR)
+  if (gen !== generation) return
+
+  sock = makeWASocket({
+    auth: { creds: auth.creds, keys: makeCacheableSignalKeyStore(auth.keys, logger) },
+    logger,
+    browser: Browsers.ubuntu('Chrome'),
+    // Solo enviamos avisos: sin historial completo ni aparecer "en línea" (así el
+    // teléfono del local sigue recibiendo sus notificaciones normales). La
+    // sincronización mínima por defecto se deja: Baileys la necesita para los LID.
+    markOnlineOnConnect: false,
+    syncFullHistory: false,
+    getMessage: async (key) => sentMessages.get(key.id),
+  })
+  const current = sock
+
+  current.ev.on('creds.update', saveCreds)
+  current.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
+    if (gen !== generation) return
+
+    if (qr) {
+      state.qr = await QRCode.toDataURL(qr, { margin: 1, width: 320 })
+      setStatus('qr_pending')
+    }
+
+    if (connection === 'open') {
+      failures = 0
+      nextSendAt = Date.now() + 5000 // un respiro antes del primer envío
+      const id = current.user?.id ? jidNormalizedUser(current.user.id) : ''
+      setStatus('connected', { qr: null, me: { number: id.split('@')[0] || null, name: current.user?.name ?? current.user?.notify ?? null } })
+    }
+
+    if (connection === 'close') {
+      const code = lastDisconnect?.error?.output?.statusCode
+      const paired = Boolean(auth.creds.me)
+      if (code === DisconnectReason.loggedOut || code === DisconnectReason.badSession) {
+        // Desvinculado desde el teléfono (o sesión corrupta): sesión nueva y QR nuevo.
+        console.warn(`Sesión cerrada por WhatsApp (${code}). Se pide un QR nuevo.`)
+        wipeAuth()
+        setStatus('disconnected', { qr: null, me: null })
+        scheduleStart(2000)
+        return
+      }
+      if (code === DisconnectReason.connectionReplaced) {
+        // Otra instancia abrió la misma sesión: no pelear por ella en bucle.
+        console.warn('La sesión se abrió en otro lado (440). Reintento en 1 minuto.')
+        setStatus('disconnected', { qr: null, me: null })
+        scheduleStart(60000)
+        return
+      }
+      if (code === DisconnectReason.restartRequired) {
+        // Normal justo después de escanear el QR.
+        setStatus('starting', { qr: null })
+        scheduleStart(0)
+        return
+      }
+      // Sin vincular y el QR venció: se genera otro. Vinculado: corte de red, reintento
+      // con espera creciente (máx. 1 minuto).
+      failures++
+      const delay = paired ? Math.min(60000, 2000 * 2 ** Math.min(failures - 1, 5)) : 1000
+      console.warn(`Conexión cerrada (${code ?? 'sin código'}). Reintento en ${Math.round(delay / 1000)} s.`)
+      // Sin vincular, el estado sigue en "qr_pending": el QR nuevo llega en un segundo.
+      if (paired) setStatus('disconnected', { qr: null })
+      scheduleStart(delay)
+    }
+  })
 }
 
 // ── API interna ─────────────────────────────────────────────────────────────
@@ -303,12 +363,24 @@ app.post('/send', (req, res) => {
 })
 
 app.post('/logout', async (req, res) => {
-  try { if (state.status === 'connected') await client.logout() } catch (e) { console.warn('logout:', e.message) }
+  generation++ // que el cierre del socket no dispare la reconexión automática
+  try { if (state.status === 'connected') await sock?.logout() } catch (e) { console.warn('logout:', e.message) }
+  closeSocket()
+  wipeAuth()
   setStatus('disconnected', { qr: null, me: null })
-  restart(1000)
+  scheduleStart(1000)
   res.json({ ok: true })
 })
 
+// Al detener el contenedor: cerrar el socket limpio (la cola ya está en disco).
+for (const signal of ['SIGTERM', 'SIGINT']) {
+  process.on(signal, () => {
+    console.log(`${signal}: cerrando.`)
+    closeSocket()
+    setTimeout(() => process.exit(0), 500)
+  })
+}
+
 app.listen(PORT, () => console.log(`Servicio de WhatsApp en el puerto ${PORT}. Pausa entre mensajes: ${MIN_DELAY / 1000}–${MAX_DELAY / 1000} s, máximo ${MAX_PER_HOUR}/hora y ${MAX_PER_DAY}/día.`))
-start()
+scheduleStart(0)
 worker()
