@@ -2,6 +2,11 @@
 # Se usa con:  docker compose -f docker-compose.prod.yml --profile https up -d
 # DOMAIN viene del .env (p. ej. creativebarber.racconstd.top). El DNS del dominio
 # tiene que apuntar a este servidor y los puertos 80 y 443 tienen que estar abiertos.
+# Sitios adicionales del mismo VPS (p. ej. identidad.racconstd.top). Cada uno es un
+# archivo .caddy en /opt/caddy-sites del servidor, fuera de este repo, así que
+# agregar un subdominio no requiere tocar la barbería.
+import /etc/caddy/sites/*.caddy
+
 {$DOMAIN} {
 	encode zstd gzip
 	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
