@@ -7,6 +7,9 @@ set -e
 cd /var/www
 
 ROLE="${CONTAINER_ROLE:-app}"
+# Marca "app listo" (migraciones hechas) que usa el healthcheck del compose.
+READY_FILE=/tmp/app-ready
+rm -f "$READY_FILE"
 
 if [ -z "${APP_KEY}" ]; then
   echo "✗ Falta APP_KEY. Generala con: docker compose -f docker-compose.prod.yml run --rm app php artisan key:generate --show"
@@ -44,14 +47,26 @@ if [ "$ROLE" = "app" ]; then
     echo "   docker compose -f docker-compose.prod.yml exec app php artisan app:create-admin"
   fi
 
+  touch "$READY_FILE"
   exec "$@"
 fi
 
 # worker y scheduler esperan a que el contenedor app termine de migrar la base.
+# El compose ya los arranca cuando app está "healthy"; esto es un respaldo.
+# --force es obligatorio: en producción, sin él Laravel cancela el comando
+# (pide confirmación) y el bucle no terminaba nunca. Además, tope de 5 minutos:
+# si algo cambia en la salida de artisan, el contenedor arranca igual con aviso.
 echo "→ [$ROLE] Esperando las migraciones..."
-until php artisan migrate --pretend --no-interaction 2>/dev/null | grep -q "Nothing to migrate"; do
+waited=0
+until php artisan migrate --pretend --force --no-interaction 2>/dev/null | grep -q "Nothing to migrate"; do
+  if [ "$waited" -ge 300 ]; then
+    echo "⚠  [$ROLE] Sigue habiendo migraciones pendientes tras 5 minutos; arranco igual."
+    break
+  fi
   sleep 3
+  waited=$((waited + 3))
 done
+echo "→ [$ROLE] Base lista."
 
 if [ "$ROLE" = "worker" ]; then
   exec su -s /bin/sh www-data -c "php artisan queue:work --no-interaction --sleep=3 --tries=3 --backoff=60 --max-time=3600"
