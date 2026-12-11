@@ -216,6 +216,9 @@ services:
       - "443:443"
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Sitios extra del VPS (ver import en deploy/Caddyfile) y sus archivos estáticos
+      - /opt/caddy-sites:/etc/caddy/sites:ro
+      - /opt/identidad-visual:/srv/identidad:ro
       - caddy_data:/data
       - caddy_config:/config
 
